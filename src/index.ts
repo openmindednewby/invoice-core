@@ -56,6 +56,11 @@ export type { InvoiceSchedule, IssueDueOptions, IssueDueResult, PrepareScheduleR
 export { AmountBasis } from './AmountBasis';
 export { planId, planPeriods, prepareSchedulePlan } from './schedulePlan';
 export type { PreparePlanRequest } from './schedulePlan';
+export { Cadence } from './recurring/Cadence';
+export { addMonthsToDate, addMonthsToPeriod, cadenceMonths, monthsBetween, shiftPeriodText } from './recurring/recurringPeriod';
+export { draftForPeriod, nextPeriod, planFromInvoice, repeatInvoice } from './recurring/recurringPlan';
+export type { PeriodHolder, RecurringPlan } from './recurring/recurringPlan';
+export { deletePlan, readPlans, RECURRING_DIR, recurringPlanPath, savePlan } from './recurring/recurringStore';
 export { netLinesFromGross, scheduleMonthTotals, splitGross } from './vatIncluded';
 export type { NetLines } from './vatIncluded';
 export { isStorageExistsError, StorageExistsError } from './storage';

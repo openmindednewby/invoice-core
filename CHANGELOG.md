@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0
+
+- Recurring billing from an old invoice (INV-RECUR-2 "Recurring billing from an old invoice"), no new dependency:
+  - `planFromInvoice(record, cadence, endPeriod, createdAt?)` returns a `RecurringPlan` (id `from-<number>`, own copy of the lines, first period one cadence after the invoice); `Cadence` enum (monthly, quarterly, yearly).
+  - `nextPeriod(plan, existing)` returns the first plan period the client has no invoice or draft for, or null past `endPeriod`; `draftForPeriod(plan, period)` and `repeatInvoice(record)` return unnumbered drafts (`InvoiceRequest`, `draft: true`) with the date and every "Month YYYY" text (English, Greek nominative or accusative) moved forward.
+  - `readPlans`, `savePlan`, `deletePlan` store plans as `recurring/<id>.json`; helpers `shiftPeriodText`, `addMonthsToPeriod`, `addMonthsToDate`, `monthsBetween`, `cadenceMonths`, `recurringPlanPath`, `RECURRING_DIR`.
+
 ## 0.16.0
 
 - Tax rules and reserve (INV-TAX-1 "Tax reserve per year"), no UI:
