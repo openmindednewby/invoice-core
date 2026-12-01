@@ -52,6 +52,15 @@ describe('loadLogo', () => {
 });
 
 describe('issueInvoice', () => {
+  it('with a 2 x 100 line, stores qty and unit price on the record line and amount as the total', async () => {
+    const storage = makeStorage();
+    const request = { ...REQUEST, amounts: [], lines: [{ description: 'Support', amount: '200.00', qty: '2', unitPrice: '100.00' }] };
+
+    const issued = await issueInvoice(storage, request, { render: fakePdf });
+
+    expect((await readInvoice(storage, issued.number)).lines).toEqual([{ description: 'Support', cents: 20000, qty: '2', unitPrice: '100.00' }]);
+  });
+
   it('with two issues, gives each its own gap-free number', async () => {
     const storage = makeStorage();
     const request = { ...REQUEST, date: '2030-10-08' };
