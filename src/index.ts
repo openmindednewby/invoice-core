@@ -27,6 +27,8 @@ export { LayoutStyle } from './LayoutStyle';
 export { BUILT_IN_LAYOUTS, DEFAULT_LAYOUT, parseLayout, resolveLayout, selectLayoutName } from './layouts';
 export type { InvoiceLayout } from './layouts';
 export { computeTotals, expandDescription, resolveLines } from './lines';
+export { quantityFields, quantityOf } from './lineQuantity';
+export type { LineQuantity } from './lineQuantity';
 export { createMemoryStorage } from './memoryStorage';
 export { centsToAmount, formatCents, toCents, vatCents } from './money';
 export { claimInvoice, nextNumber } from './numbering';

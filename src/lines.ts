@@ -1,3 +1,4 @@
+import { quantityFields } from './lineQuantity';
 import { toCents, vatCents } from './money';
 import { periodTexts } from './period';
 import type { Client, InvoiceRequest, ResolvedLine, Totals } from './types';
@@ -11,7 +12,7 @@ export function expandDescription(description: string, period: string): string {
 /** Turns a request into printable lines: its own lines, else amounts with the client description. */
 export function resolveLines(request: InvoiceRequest, client: Client): ResolvedLine[] {
   if (request.lines && request.lines.length > 0) {
-    return request.lines.map((line) => ({ description: line.description, cents: toCents(line.amount) ?? 0 }));
+    return request.lines.map((line) => ({ description: line.description, cents: toCents(line.amount) ?? 0, ...quantityFields(line) }));
   }
   const description = expandDescription(client.description, request.period);
   return request.amounts.map((amount) => ({ description, cents: toCents(amount) ?? 0 }));

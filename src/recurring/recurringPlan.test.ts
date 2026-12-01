@@ -99,3 +99,34 @@ describe('repeatInvoice', () => {
     expect(draft.lines?.[0]?.description).toBe('Support October 2030');
   });
 });
+
+describe('qty and unit price', () => {
+  const twoByHundred = (): InvoiceRecord => ({
+    ...record({ lines: [{ description: 'Support September 2030', amount: '200.00', qty: '2', unitPrice: '100.00' }] }),
+    lines: [{ description: 'Support September 2030', cents: 20000, qty: '2', unitPrice: '100.00' }],
+  });
+
+  it('planFromInvoice with a 2 x 100 line, keeps qty and unit price on the plan line', () => {
+    const source = twoByHundred();
+
+    const plan = planFromInvoice(source, Cadence.Monthly, null, CREATED);
+
+    expect(plan.lines).toEqual([{ description: 'Support September 2030', amount: '200.00', qty: '2', unitPrice: '100.00' }]);
+  });
+
+  it('draftForPeriod with a 2 x 100 plan line, keeps qty and unit price on the draft line', () => {
+    const plan = planFromInvoice(twoByHundred(), Cadence.Monthly, null, CREATED);
+
+    const draft = draftForPeriod(plan, '2030-10');
+
+    expect(draft.lines).toEqual([{ description: 'Support October 2030', amount: '200.00', qty: '2', unitPrice: '100.00' }]);
+  });
+
+  it('repeatInvoice with a 2 x 100 line, keeps qty and unit price on the draft line', () => {
+    const source = twoByHundred();
+
+    const draft = repeatInvoice(source);
+
+    expect(draft.lines?.[0]).toMatchObject({ qty: '2', unitPrice: '100.00' });
+  });
+});

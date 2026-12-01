@@ -18,9 +18,9 @@ export interface VatRule {
   reviewedByAccountant?: boolean;
 }
 
-export interface InvoiceLine { description: string; amount: string; }
+export interface InvoiceLine { description: string; amount: string; qty?: string; unitPrice?: string; }
 
-export interface ResolvedLine { description: string; cents: number; }
+export interface ResolvedLine { description: string; cents: number; qty?: string; unitPrice?: string; }
 
 export interface Totals { netCents: number; vatCents: number; totalCents: number; }
 

@@ -1,3 +1,4 @@
+import { quantityFields } from '../lineQuantity';
 import { centsToAmount } from '../money';
 import { InvoiceError } from '../types';
 import type { InvoiceLine, InvoiceRecord, InvoiceRequest } from '../types';
@@ -25,12 +26,12 @@ export type PeriodHolder = Pick<InvoiceRequest, 'clientId' | 'period'>;
 interface DraftSource { client: string; lines: readonly InvoiceLine[]; sourcePeriod: string; sourceDate: string; }
 
 function linesOf(record: InvoiceRecord): InvoiceLine[] {
-  return record.lines.map((line) => ({ description: line.description, amount: centsToAmount(line.cents) }));
+  return record.lines.map((line) => ({ description: line.description, amount: centsToAmount(line.cents), ...quantityFields(line) }));
 }
 
 function shiftedDraft(source: DraftSource, period: string): InvoiceRequest {
   const months = monthsBetween(source.sourcePeriod, period);
-  const lines = source.lines.map((line) => ({ description: shiftPeriodText(line.description, months), amount: line.amount }));
+  const lines = source.lines.map((line) => ({ ...line, description: shiftPeriodText(line.description, months) }));
   return { clientId: source.client, period, date: addMonthsToDate(source.sourceDate, months), amounts: lines.map((line) => line.amount), lines, draft: true };
 }
 
