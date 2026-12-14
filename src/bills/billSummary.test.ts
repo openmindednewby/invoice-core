@@ -110,6 +110,22 @@ describe('paySheet', () => {
     expect(sheet).toEqual({ payee: 'Example Supplier', bank: 'Example Bank', amount: '10.00', currency: 'EUR', reference: 'Invoice 7' });
   });
 
+  it('with an account holder name, gives it as the payee', () => {
+    const named = bill({ supplier: 'Example Supplier', payTo: { accountName: 'Example Holder Ltd', bank: '', iban: '', swift: '' } });
+
+    const sheet = paySheet(named);
+
+    expect(sheet.payee).toBe('Example Holder Ltd');
+  });
+
+  it('with a blank account holder name, falls back to the supplier', () => {
+    const blank = bill({ supplier: 'Example Supplier', payTo: { accountName: '  ', bank: '', iban: '', swift: '' } });
+
+    const sheet = paySheet(blank);
+
+    expect(sheet.payee).toBe('Example Supplier');
+  });
+
   it('with no bank details at all, gives only payee, amount and reference', () => {
     const none = bill({ supplier: 'Example Supplier', number: '8', payTo: { bank: '', iban: '', swift: '' } });
 

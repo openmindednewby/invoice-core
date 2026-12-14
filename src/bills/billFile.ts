@@ -3,6 +3,7 @@ import { BillStatus } from './BillStatus';
 const CENTS_PER_UNIT = 100;
 
 export interface PayTo {
+  accountName?: string;
   bank: string;
   iban: string;
   swift: string;
@@ -45,7 +46,9 @@ export function cents(value: unknown): number {
 
 function payToOf(value: unknown): PayTo {
   const raw = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
-  return { bank: text(raw.bank), iban: text(raw.iban), swift: text(raw.swift) };
+  const accountName = text(raw.accountName);
+  const details = { bank: text(raw.bank), iban: text(raw.iban), swift: text(raw.swift) };
+  return accountName === '' ? details : { accountName, ...details };
 }
 
 /** True for a bill saved with only its total: net, VAT and not subject to VAT are all still zero. */

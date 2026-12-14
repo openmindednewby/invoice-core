@@ -63,11 +63,16 @@ function filledOnly(fields: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value.trim().length > 0));
 }
 
-/** What to type into the bank to pay a bill; a blank bank, IBAN or SWIFT is left out. */
+function payeeOf(bill: Bill): string {
+  const accountName = bill.payTo.accountName?.trim() ?? '';
+  return accountName === '' ? bill.supplier : accountName;
+}
+
+/** What to type into the bank to pay a bill; the payee is the account holder, else the supplier. */
 export function paySheet(bill: Bill): PaySheet {
   const { bank, iban, swift } = bill.payTo;
   return {
-    payee: bill.supplier, ...filledOnly({ bank, iban, swift }),
+    payee: payeeOf(bill), ...filledOnly({ bank, iban, swift }),
     amount: centsToAmount(bill.totalCents), currency: bill.currency, reference: `Invoice ${bill.number}`,
   };
 }

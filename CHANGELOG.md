@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.0
+
+- Bill account name (INV-BILL-PAYTO-1 "Bill account name field and PDF drag and drop"): `PayTo.accountName` is optional; `billFromJson` reads it when set and leaves it out when blank, so old bill.json files still read; `paySheet` gives it as the payee and falls back to the supplier when blank.
+
 ## 0.21.0
 
 - Recurring billing from an old invoice (INV-RECUR-2 "Recurring billing from an old invoice"), no new dependency:
