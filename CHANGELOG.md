@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0
+
+- Invoice without period (INV-NOPERIOD-1 "Invoice without period"): optional `Client.periodShownEnabled` (default true); when false the PDF leaves out the "Period / Περίοδος" row in every layout, for invoices and credit notes. `clientShape` refuses a non-boolean value; `InvoiceView.periodShown` carries it.
+
 ## 0.23.0
 
 - Bill account name (INV-BILL-PAYTO-1 "Bill account name field and PDF drag and drop"): `PayTo.accountName` is optional; `billFromJson` reads it when set and leaves it out when blank, so old bill.json files still read; `paySheet` gives it as the payee and falls back to the supplier when blank.

@@ -55,7 +55,7 @@ function meta(view: InvoiceView, layout: InvoiceLayout): PdfNode {
       labelled(numberLabel, view.number),
       ...(view.creditFor ? [labelled('Credits invoice / Πιστώνει το τιμολόγιο', view.creditFor)] : []),
       labelled('Date / Ημερομηνία', view.date),
-      labelled('Period / Περίοδος', `${view.periodEn} / ${view.periodEl}`),
+      ...(view.periodShown ? [labelled('Period / Περίοδος', `${view.periodEn} / ${view.periodEl}`)] : []),
       labelled('Currency / Νόμισμα', 'EUR (€)'),
     ],
   };

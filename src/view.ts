@@ -16,7 +16,7 @@ export interface RenderInput {
 }
 
 export interface InvoiceView {
-  draft: boolean; creditNote: boolean; number: string; date: string; dueDate: string; periodEn: string; periodEl: string;
+  draft: boolean; creditNote: boolean; number: string; date: string; dueDate: string; periodEn: string; periodEl: string; periodShown: boolean;
   company: { name: string; addressLines: string[]; regNo: string; vatNumber: string; bank: string; iban: string; bic: string };
   client: { name: string; addressLines: string[]; taxLines: string[] };
   rows: { description: string; amount: string }[];
@@ -42,6 +42,7 @@ export function buildInvoiceView(input: RenderInput): InvoiceView {
     dueDate: typeof client.paymentTermsDays === 'number' ? displayDate(addDays(request.date, client.paymentTermsDays)) : BLANK_MARK,
     periodEn: period.en,
     periodEl: period.el,
+    periodShown: client.periodShownEnabled !== false,
     company: {
       name: shown(company.name), addressLines: company.addressLines, regNo: shown(company.regNo), vatNumber: shown(company.vatNumber),
       bank: shown(company.bank), iban: shown(company.iban), bic: shown(company.bic),

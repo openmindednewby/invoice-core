@@ -56,7 +56,7 @@ export function boxedMeta(view: InvoiceView, layout: InvoiceLayout): PdfNode {
       mutedThenBold(numberLabel, view.number, layout),
       ...(view.creditFor ? [mutedThenBold('Credits invoice / Πιστώνει το τιμολόγιο', view.creditFor, layout)] : []),
       mutedThenBold('Date / Ημερομηνία', view.date, layout),
-      mutedThenBold('Period / Περίοδος', `${view.periodEl} / ${view.periodEn}`, layout),
+      ...(view.periodShown ? [mutedThenBold('Period / Περίοδος', `${view.periodEl} / ${view.periodEn}`, layout)] : []),
       mutedThenBold('Currency / Νόμισμα', 'EUR (€)', layout),
     ],
   };
