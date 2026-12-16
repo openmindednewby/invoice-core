@@ -48,9 +48,14 @@ export function sender(description: string): string | null {
   return between(description, FROM_MARKER) ?? between(description, BY_MARKER);
 }
 
+/** The payee of a line as the bank wrote it. */
+export function payeeAsWritten({ description }: BankLine): string {
+  return (cardMerchant(description) ?? internetDebitText(description) ?? sender(description) ?? description).trim();
+}
+
 /** The payee of a line: the merchant of a card purchase, the free text of an internet debit, the sender of a transfer. */
 export function payeeOf(line: BankLine): string {
-  return normalise(cardMerchant(line.description) ?? internetDebitText(line.description) ?? sender(line.description) ?? line.description);
+  return normalise(payeeAsWritten(line));
 }
 
 /** The payee without the country, the card code and the numbers, as a mapping matches it: "NL 4816 HOST 42201" is "HOST". */

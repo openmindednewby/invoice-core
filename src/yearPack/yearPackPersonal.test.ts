@@ -22,8 +22,8 @@ describe('exportYearPack personal list', () => {
     expect({ file: names.includes(FILE), rows: csvRows(text(FILE)) }).toEqual({
       file: true,
       rows: [
-        ['owed-before', '2026-01-01', '', '', '30.00'], ['personal', '2026-10-12', MAIN_ACCOUNT, SHOP.description, '40.00'],
-        ['repayment', '2026-11-25', '', '', '-50.00'], ['owed-after', '2026-12-31', '', '', '20.00'],
+        ['owed-before', '2026-01-01', '', '', '30.00', ''], ['personal', '2026-10-12', MAIN_ACCOUNT, SHOP.description, '40.00', ''],
+        ['repayment', '2026-11-25', '', '', '-50.00', '2025-12-20 SAMPLE SHOP LTD 30.00 ; 2026-10-12 SAMPLE SHOP LTD 20.00'], ['owed-after', '2026-12-31', '', '', '20.00', ''],
       ],
     });
   });
@@ -36,8 +36,36 @@ describe('exportYearPack personal list', () => {
     const { text } = await openPack(storage);
 
     expect(csvRows(text(FILE))).toEqual([
-      ['owed-before', '2026-01-01', '', '', '0.00'], ['repayment', '2026-11-25', '', '', '-50.00'], ['repayment-cancelled', '2027-01-05', '', '', '50.00'], ['owed-after', '2026-12-31', '', '', '0.00'],
+      ['owed-before', '2026-01-01', '', '', '0.00', ''], ['repayment', '2026-11-25', '', '', '-50.00', ''], ['repayment-cancelled', '2027-01-05', '', '', '50.00', ''], ['owed-after', '2026-12-31', '', '', '0.00', ''],
     ]);
+  });
+
+  it('AC-26 with a repayment that names a purchase, and a cancelled one that did too, says which purchase each was for', async () => {
+    const storage = await yearStorage();
+    const target = { account: MAIN_ACCOUNT, key: 'SHOP' };
+    await saveLines(storage, MAIN_ACCOUNT, [SHOP, OLD]);
+    await markPersonal(storage, { account: MAIN_ACCOUNT, key: 'OLD' });
+    await markPersonal(storage, target);
+    await recordRepayment(storage, '2026-11-25', 4000, { id: 'a', lines: [target] });
+    await cancelRepayment(storage, 'a', '2026-11-26');
+    await recordRepayment(storage, '2026-11-27', 4000, { id: 'b', lines: [target] });
+
+    const { text } = await openPack(storage);
+
+    expect(csvRows(text(FILE)).filter(([name]) => name?.startsWith('repayment')).map(([name, date, , , , covers]) => [name, date, covers])).toEqual([
+      ['repayment', '2026-11-25', '2026-10-12 SAMPLE SHOP LTD'], ['repayment-cancelled', '2026-11-26', ''], ['repayment', '2026-11-27', '2026-10-12 SAMPLE SHOP LTD 40.00'],
+    ]);
+  });
+
+  it('AC-26 with a purchase of the next year, leaves the list of this year as it was', async () => {
+    const storage = await yearStorage();
+    await saveLines(storage, MAIN_ACCOUNT, [{ ...SHOP, key: 'NEXT', date: '2027-01-10' }]);
+    await markPersonal(storage, { account: MAIN_ACCOUNT, key: 'NEXT' });
+    await recordRepayment(storage, '2026-11-25', 4000);
+
+    const { text } = await openPack(storage);
+
+    expect(csvRows(text(FILE)).find(([name]) => name === 'repayment')).toEqual(['repayment', '2026-11-25', '', '', '-40.00', '']);
   });
 
   it('AC-26 with a repayment recorded, adds only the list and leaves the summary and the gap count', async () => {

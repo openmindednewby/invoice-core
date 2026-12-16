@@ -62,6 +62,17 @@ export interface ExistingCost extends RecordRef {
   sameFile: boolean;
 }
 
+export interface EnteredCost extends ExistingCost {
+  /** Whether its total is not the amount of the picked bank line. */
+  amountDiffers: boolean;
+}
+
+export interface EnteredCosts {
+  costs: EnteredCost[];
+  /** Folders of expenses and bills that cannot be read, so may hold the cost unseen. */
+  unreadable: string[];
+}
+
 export interface InboxReceipt {
   id: string;
   state: ReceiptState;

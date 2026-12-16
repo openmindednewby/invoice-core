@@ -1,4 +1,5 @@
 import { readJsonFile, toJson } from '../folder';
+import { centsToAmount } from '../money';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
 import { isRealDate } from '../validate';
@@ -7,10 +8,13 @@ import { BANK_DIR, bankLock } from './bankPaths';
 import { ClassSource } from './ClassSource';
 import { findLine, listBankAccounts, readLedger, updateLedgerLine } from './ledgerStore';
 import { LineKind } from './LineKind';
+import { isOpenFor, isSameLine, ownerDebtOf } from './ownerDebt';
+import type { OwnerDebt, Repayment } from './ownerDebt';
 
 export const PERSONAL_JSON = `${BANK_DIR}/personal.json`;
 const PERSONAL_LOCK = 'bank-personal';
 const LINE = 'line';
+const LINES = 'lines';
 const REAL_DATE = 'must be a real date as YYYY-MM-DD';
 
 type EarlierClass = Pick<LineClass, 'kind' | 'category' | 'needsReview' | 'why'>;
@@ -19,35 +23,22 @@ interface PersonalMark extends LineRef {
   before: EarlierClass;
 }
 
-export interface Repayment {
-  id: string;
-  date: string;
-  amountCents: number;
-  line: LineRef | null;
-  cancelledOn: string | null;
-}
-
 type NewRepayment = Pick<Repayment, 'date' | 'amountCents' | 'line'>;
+
+export interface RepaymentOptions {
+  /** The caller's own id; the same id again returns the repayment already recorded. */
+  id?: string;
+  /** The personal lines it repays, in full; left out, it clears the oldest first. */
+  lines?: LineRef[];
+}
 
 interface PersonalFile {
   marks: PersonalMark[];
   repayments: Repayment[];
 }
 
-export interface OwnerDebt {
-  lines: LedgerLine[];
-  repayments: Repayment[];
-  personalCents: number;
-  repaidCents: number;
-  owedCents: number;
-}
-
 function refuse(path: string, message: string): InvoiceError {
   return new InvoiceError([{ path, message }]);
-}
-
-function isSameLine(a: LineRef, b: LineRef): boolean {
-  return a.account === b.account && a.key === b.key;
 }
 
 async function readPersonal(storage: InvoiceStorage): Promise<PersonalFile> {
@@ -113,31 +104,79 @@ function checkRepayment({ date, amountCents }: NewRepayment): void {
   }
 }
 
-function isOpenFor(line: LineRef): (repayment: Repayment) => boolean {
-  return (repayment) => repayment.cancelledOn === null && repayment.line !== null && isSameLine(repayment.line, line);
+async function readAllLines(storage: InvoiceStorage): Promise<LedgerLine[]> {
+  return (await Promise.all((await listBankAccounts(storage)).map((account) => readLedger(storage, account)))).flat();
 }
 
-async function addRepayment(storage: InvoiceStorage, added: NewRepayment): Promise<Repayment> {
+function checkCovers({ purchases }: OwnerDebt, covers: LineRef[], amountCents: number): void {
+  if (covers.length === 0) {
+    throw refuse(LINES, 'must name at least one line');
+  }
+  const unknown = covers.find((line) => !purchases.some((purchase) => isSameLine(purchase, line)));
+  if (unknown !== undefined) {
+    throw refuse(LINES, `${unknown.key} is not a personal purchase`);
+  }
+  const named = purchases.filter((purchase) => covers.some((line) => isSameLine(purchase, line)));
+  const repaid = named.find(({ leftCents }) => leftCents <= 0);
+  if (repaid !== undefined) {
+    throw refuse(LINES, `${repaid.date} ${repaid.shop} is already repaid`);
+  }
+  const leftCents = named.reduce((total, purchase) => total + purchase.leftCents, 0);
+  if (leftCents !== amountCents) {
+    throw refuse('amountCents', `must be ${centsToAmount(leftCents)}, what is left on these lines`);
+  }
+}
+
+function freeId(repayments: Repayment[]): string {
+  const taken = new Set(repayments.map(({ id }) => id));
+  let next = repayments.length + 1;
+  while (taken.has(String(next))) {
+    next += 1;
+  }
+  return String(next);
+}
+
+function isSameRepayment(stored: Repayment, added: NewRepayment, covers: LineRef[] | undefined): boolean {
+  const isSameSource = stored.line === null || added.line === null ? stored.line === added.line : isSameLine(stored.line, added.line);
+  const refs = (lines: LineRef[] = []): string => lines.map(({ account, key }) => JSON.stringify([account, key])).sort((a, b) => a.localeCompare(b)).join();
+  return isSameSource && stored.date === added.date && stored.amountCents === added.amountCents && refs(stored.covers) === refs(covers);
+}
+
+async function addRepayment(storage: InvoiceStorage, added: NewRepayment, { id, lines }: RepaymentOptions): Promise<Repayment> {
+  if (id?.trim() === '') {
+    throw refuse('id', 'is required');
+  }
+  const covers = lines?.map(({ account, key }) => ({ account, key }));
   return storage.withLock(PERSONAL_LOCK, async () => {
     const file = await readPersonal(storage);
+    const known = file.repayments.find((repayment) => repayment.id === id);
+    if (known !== undefined) {
+      if (!isSameRepayment(known, added, covers)) {
+        throw refuse('id', `${known.id} is another repayment`);
+      }
+      return known;
+    }
     if (added.line !== null && file.repayments.some(isOpenFor(added.line))) {
       throw refuse(LINE, 'is already a repayment');
     }
-    const repayment: Repayment = { id: String(file.repayments.length + 1), ...added, cancelledOn: null };
+    if (covers !== undefined) {
+      checkCovers(ownerDebtOf(await readAllLines(storage), file.repayments), covers, added.amountCents);
+    }
+    const repayment: Repayment = { id: id ?? freeId(file.repayments), ...added, cancelledOn: null, ...(covers === undefined ? {} : { covers }) };
     await storage.replace(PERSONAL_JSON, toJson({ ...file, repayments: [...file.repayments, repayment] }));
     return repayment;
   });
 }
 
-/** Records by hand what the owner paid back to the company. */
-export async function recordRepayment(storage: InvoiceStorage, date: string, amountCents: number): Promise<Repayment> {
+/** Records by hand what the owner paid back to the company, for the lines named or else for the oldest. */
+export async function recordRepayment(storage: InvoiceStorage, date: string, amountCents: number, options: RepaymentOptions = {}): Promise<Repayment> {
   const repayment: NewRepayment = { date, amountCents, line: null };
   checkRepayment(repayment);
-  return addRepayment(storage, repayment);
+  return addRepayment(storage, repayment, options);
 }
 
 /** Records an incoming bank line as a repayment, with the date and amount of the bank; a line counts once. */
-export function recordRepaymentLine(storage: InvoiceStorage, target: LineRef): Promise<Repayment> {
+export function recordRepaymentLine(storage: InvoiceStorage, target: LineRef, options: RepaymentOptions = {}): Promise<Repayment> {
   return storage.withLock(bankLock(target.account), async () => {
     const line = await findLine(storage, target);
     if (line === undefined || line.amountCents <= 0 || line.kind === LineKind.OwnerPersonal) {
@@ -146,7 +185,7 @@ export function recordRepaymentLine(storage: InvoiceStorage, target: LineRef): P
     if (line.proof !== null || line.invoiceNumbers.length > 0) {
       throw refuse(LINE, 'pays an invoice or has a document');
     }
-    return addRepayment(storage, { date: line.date, amountCents: line.amountCents, line: { account: line.account, key: line.key } });
+    return addRepayment(storage, { date: line.date, amountCents: line.amountCents, line: { account: line.account, key: line.key } }, options);
   });
 }
 
@@ -168,16 +207,7 @@ export async function readRepayments(storage: InvoiceStorage): Promise<Repayment
   return (await readPersonal(storage)).repayments;
 }
 
-/** The personal lines, oldest first, minus the open repayments; a line recorded as a repayment counts only as that. */
-export function ownerDebtOf(lines: readonly LedgerLine[], repayments: readonly Repayment[]): OwnerDebt {
-  const personal = lines.filter((line) => line.kind === LineKind.OwnerPersonal && !repayments.some(isOpenFor(line))).sort((a, b) => a.date.localeCompare(b.date));
-  const personalCents = personal.reduce((total, line) => total - line.amountCents, 0);
-  const repaidCents = repayments.filter(({ cancelledOn }) => cancelledOn === null).reduce((total, repayment) => total + repayment.amountCents, 0);
-  return { lines: personal, repayments: [...repayments].sort((a, b) => a.date.localeCompare(b.date)), personalCents, repaidCents, owedCents: personalCents - repaidCents };
-}
-
 /** What the owner owes the company over every account and year. */
 export async function readOwnerDebt(storage: InvoiceStorage): Promise<OwnerDebt> {
-  const ledgers = await Promise.all((await listBankAccounts(storage)).map((account) => readLedger(storage, account)));
-  return ownerDebtOf(ledgers.flat(), await readRepayments(storage));
+  return ownerDebtOf(await readAllLines(storage), await readRepayments(storage));
 }
