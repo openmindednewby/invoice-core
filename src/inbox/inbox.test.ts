@@ -66,13 +66,13 @@ describe('addInboxFiles', () => {
     expect(added.map(({ isNew, receipt }) => [isNew, receipt.fileName])).toEqual([[true, 'a.pdf'], [true, 'b.pdf'], [false, 'a.pdf']]);
   });
 
-  it('AC-11 with a linked and a removed receipt, adds neither again', async () => {
+  it('AC-11 with a linked and a removed receipt arriving by mail, adds neither again', async () => {
     const storage = await storageWith([cardLine('L1', '2026-11-15')]);
     await addInboxFiles(storage, [incoming('linked.pdf')], NOW);
     const second = await addInboxFiles(storage, [incoming('removed.pdf', { amountCents: 900 })], NOW);
     await removeInboxReceipt(storage, second.added[0]?.receipt.id ?? '');
 
-    const { added } = await addInboxFiles(storage, [incoming('linked.pdf'), incoming('removed.pdf')], NOW);
+    const { added } = await addInboxFiles(storage, [incoming('linked.pdf', {}, mailOf('m1', '1')), incoming('removed.pdf', {}, mailOf('m1', '2'))], NOW);
 
     expect(added.map(({ isNew, receipt }) => [isNew, receipt.state])).toEqual([[false, ReceiptState.Linked], [false, ReceiptState.Removed]]);
   });

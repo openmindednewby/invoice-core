@@ -36,21 +36,28 @@ function findKnown(known: InboxReceipt[], id: string, mail: ReceiptMail | null):
   return known.find((receipt) => receipt.id === id || isSamePart(receipt.source.mail, mail));
 }
 
+async function addKnown(storage: InvoiceStorage, found: InboxReceipt, mail: ReceiptMail | null): Promise<AddedReceipt> {
+  if (mail !== null || found.state !== ReceiptState.Removed) {
+    return { receipt: found, isNew: false, isBroughtBack: false };
+  }
+  return { receipt: await saveReceipt(storage, { ...found, state: ReceiptState.Waiting }), isNew: false, isBroughtBack: true };
+}
+
 async function addFile(storage: InvoiceStorage, known: InboxReceipt[], { name, bytes, mail, values }: IncomingFile, at: string): Promise<AddedReceipt> {
   const id = await sha256Hex(bytes);
   const found = findKnown(known, id, mail);
   if (found !== undefined) {
-    return { receipt: found, isNew: false };
+    return addKnown(storage, found, mail);
   }
   const file = `${receiptDir(id)}/original.${extension(name)}`;
   await storage.replace(file, bytes);
   const receipt = await writeNewReceipt(storage, {
     id, state: ReceiptState.Waiting, addedAt: at, source: { route: mail === null ? ReceiptRoute.File : ReceiptRoute.Mail, mail }, fileName: name, file, values, link: null, undoneLines: [],
   });
-  return { receipt, isNew: true };
+  return { receipt, isNew: true, isBroughtBack: false };
 }
 
-/** Keeps files in the inbox unchanged, each once, then matches; every file is checked before the first is stored. */
+/** Keeps files in the inbox unchanged, each once, then matches; a removed receipt comes back only when its file is added by hand. */
 export async function addInboxFiles(storage: InvoiceStorage, files: IncomingFile[], options: InboxOptions = {}): Promise<AddedFiles> {
   checkFiles(files);
   const checked = files.map((file) => ({ ...file, values: checkedValues(file.values) }));
@@ -58,11 +65,11 @@ export async function addInboxFiles(storage: InvoiceStorage, files: IncomingFile
     const { receipts: known } = await listInbox(storage);
     const added: AddedReceipt[] = [];
     for (const file of checked) {
-      added.push(await addFile(storage, [...known, ...added.map(({ receipt }) => receipt)], file, addedAt(options)));
+      added.push(await addFile(storage, [...added.map(({ receipt }) => receipt).reverse(), ...known], file, addedAt(options)));
     }
     const matching = await runMatching(storage).catch(matchingFailed);
-    const linked = new Map(matching.linked.map((receipt) => [receipt.id, receipt]));
-    return { added: added.map(({ receipt, isNew }) => ({ receipt: linked.get(receipt.id) ?? receipt, isNew })), matching };
+    const latest = new Map([...added.map(({ receipt }) => receipt), ...matching.linked].map((receipt) => [receipt.id, receipt]));
+    return { added: added.map(({ receipt, ...rest }) => ({ ...rest, receipt: latest.get(receipt.id) ?? receipt })), matching };
   });
 }
 
@@ -73,12 +80,12 @@ export function addDownloadMail(storage: InvoiceStorage, mail: ReceiptMail, opti
     const id = await sha256Hex(new TextEncoder().encode(`mail:${mail.messageId}`));
     const found = findKnown((await listInbox(storage)).receipts, id, whole);
     if (found !== undefined) {
-      return { receipt: found, isNew: false };
+      return { receipt: found, isNew: false, isBroughtBack: false };
     }
     const receipt = await writeNewReceipt(storage, {
       id, state: ReceiptState.ToDownload, addedAt: addedAt(options), source: { route: ReceiptRoute.Mail, mail: whole }, fileName: null, file: null, values: NOTHING_READ, link: null, undoneLines: [],
     });
-    return { receipt, isNew: true };
+    return { receipt, isNew: true, isBroughtBack: false };
   });
 }
 
@@ -100,7 +107,7 @@ export async function saveReceiptValues(storage: InvoiceStorage, id: string, val
   return change(storage, id, ReceiptState.Waiting, { values: checkedValues(values) });
 }
 
-/** Takes a waiting receipt off the list; its file and record stay, so it is never added again. */
+/** Takes a waiting receipt off the list; its file and record stay, so mail never adds it again and adding the file by hand brings it back. */
 export function removeInboxReceipt(storage: InvoiceStorage, id: string): Promise<InboxReceipt> {
   return change(storage, id, ReceiptState.Waiting, { state: ReceiptState.Removed });
 }
