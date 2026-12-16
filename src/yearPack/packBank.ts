@@ -4,6 +4,7 @@ import { listBankAccounts, readLedger } from '../bank/ledgerStore';
 import { isOsFile } from '../folder';
 import { addDays } from '../period';
 import type { InvoiceStorage } from '../storage';
+import { isRealDate } from '../validate';
 import { monthOf } from './packDocuments';
 
 const PERIOD_NAME = /\/(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})\.[^./]+$/;
@@ -16,11 +17,14 @@ export interface DateRange {
 export interface StatementCoverage {
   account: string;
   ranges: DateRange[];
+  uncovered: DateRange[];
+  lastLineDate: string | null;
 }
 
 export interface PackStatement {
   path: string;
   period: DateRange;
+  coveredTo: string;
   lineMonths: string[];
 }
 
@@ -29,24 +33,50 @@ export interface PackAccount {
   account: string;
   lines: LedgerLine[];
   statements: PackStatement[];
+  undated: string[];
 }
 
-function statementOf(path: string, lines: LedgerLine[]): PackStatement[] {
+function earlier(a: string, b: string): string {
+  return a < b ? a : b;
+}
+
+function later(a: string, b: string): string {
+  return a > b ? a : b;
+}
+
+function namedPeriod(path: string): DateRange | null {
+  const [, from = '', to = ''] = PERIOD_NAME.exec(path) ?? [];
+  return isRealDate(from) && isRealDate(to) && from <= to ? { from, to } : null;
+}
+
+function statementOf(path: string, lines: LedgerLine[], today: string): PackStatement | null {
   const dates = lines.filter((line) => line.statementFile === path).map((line) => line.date);
-  const [, from = dates[0], to = dates[dates.length - 1]] = PERIOD_NAME.exec(path) ?? [];
-  return from === undefined || to === undefined ? [] : [{ path, period: { from, to }, lineMonths: dates.map(monthOf) }];
+  const [first] = dates;
+  const last = dates[dates.length - 1];
+  const period = namedPeriod(path) ?? (first === undefined || last === undefined ? null : { from: first, to: last });
+  if (period === null) {
+    return null;
+  }
+  const lastKnown = last ?? lines[lines.length - 1]?.date ?? '';
+  return { path, period, coveredTo: period.to > today ? earlier(lastKnown, today) : period.to, lineMonths: dates.map(monthOf) };
 }
 
-async function loadAccount(storage: InvoiceStorage, folder: string): Promise<PackAccount> {
+async function loadAccount(storage: InvoiceStorage, folder: string, today: string): Promise<PackAccount> {
   const lines = (await readLedger(storage, folder)).sort((a, b) => a.date.localeCompare(b.date));
   const kept = (await storage.list(`${STATEMENTS_DIR}/${folder}`)).filter((name) => !isOsFile(name)).map((name) => `${STATEMENTS_DIR}/${folder}/${name}`);
   const paths = [...new Set([...kept, ...lines.map((line) => line.statementFile)])].filter((path) => path !== '');
-  return { folder, account: lines[0]?.account ?? folder, lines, statements: paths.flatMap((path) => statementOf(path, lines)) };
+  const read = paths.map((path) => ({ path, statement: statementOf(path, lines, today) }));
+  return {
+    folder, account: lines[0]?.account ?? folder, lines, statements: read.flatMap(({ statement }) => statement ?? []),
+    undated: read.filter(({ statement }) => statement === null).map(({ path }) => path),
+  };
 }
 
-/** Every bank account with its lines, oldest first, and its original statements. */
-export async function loadAccounts(storage: InvoiceStorage): Promise<PackAccount[]> {
-  return Promise.all((await listBankAccounts(storage)).map((folder) => loadAccount(storage, folder)));
+/** Every bank account with lines or statements: its lines, oldest first, and its original statements. */
+export async function loadAccounts(storage: InvoiceStorage, today: string): Promise<PackAccount[]> {
+  const withStatements = (await storage.list(STATEMENTS_DIR)).filter((name) => !name.includes('.') && !isOsFile(name));
+  const folders = [...new Set([...(await listBankAccounts(storage)), ...withStatements])].sort((a, b) => a.localeCompare(b));
+  return Promise.all(folders.map((folder) => loadAccount(storage, folder, today)));
 }
 
 /** Whether a statement covers any day of a YYYY-MM month. */
@@ -60,17 +90,28 @@ function joined(ranges: DateRange[]): DateRange[] {
     if (last === undefined || range.from > addDays(last.to, 1)) {
       return [...done, range];
     }
-    return [...done.slice(0, -1), { from: last.from, to: range.to > last.to ? range.to : last.to }];
+    return [...done.slice(0, -1), { from: last.from, to: later(range.to, last.to) }];
   }, []);
 }
 
-/** The dates of one year that each account's statements cover, with touching periods joined. */
-export function coverageOf(accounts: readonly PackAccount[], year: string): StatementCoverage[] {
-  const first = `${year}-01-01`;
-  const last = `${year}-12-31`;
-  return accounts.map(({ account, statements }) => {
-    const inYear = statements.map(({ period }) => period).filter(({ from, to }) => from <= last && to >= first)
-      .map(({ from, to }) => ({ from: from < first ? first : from, to: to > last ? last : to }));
-    return { account, ranges: joined(inYear) };
-  }).filter(({ ranges }) => ranges.length > 0);
+function within(ranges: DateRange[], first: string, last: string): DateRange[] {
+  return ranges.map(({ from, to }) => ({ from: later(from, first), to: earlier(to, last) })).filter(({ from, to }) => from <= to);
+}
+
+function holesIn(covered: DateRange[], first: string, last: string): DateRange[] {
+  const starts = [first, ...covered.map(({ to }) => addDays(to, 1))];
+  const ends = [...covered.map(({ from }) => addDays(from, -1)), last];
+  return within(starts.map((from, index) => ({ from, to: ends[index] ?? last })), first, last);
+}
+
+/** The dates of one year, up to today, that each account's statements cover and do not cover. */
+export function coverageOf(accounts: readonly PackAccount[], year: string, today: string): StatementCoverage[] {
+  const firstDay = `${year}-01-01`;
+  const lastDay = `${year}-12-31`;
+  return accounts.map(({ account, lines, statements }) => {
+    const ranges = joined(within(statements.map(({ period, coveredTo }) => ({ from: period.from, to: coveredTo })), firstDay, lastDay));
+    const firstLine = lines[0]?.date;
+    const uncovered = firstLine === undefined ? [] : holesIn(ranges, later(firstLine, firstDay), earlier(today, lastDay));
+    return { account, ranges, uncovered, lastLineDate: lines[lines.length - 1]?.date ?? null };
+  });
 }

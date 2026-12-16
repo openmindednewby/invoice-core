@@ -53,7 +53,7 @@ Invoices number `2030-001`, credit notes `CN-2030-001`, each gap-free per year o
 
 ## Year pack
 
-`exportYearPack(storage, year)` builds the accountant's zip: a folder per month, `summary-<year>.xlsx`, and a `missing.csv` in each month with gaps. `yearPackPreview(storage, year)` gives the gap count and the dates the statements cover before saving. Replaced invoices and drafts are left out.
+`exportYearPack(storage, year, today)` builds the accountant's zip: a folder per month, `summary-<year>.xlsx`, and a `missing.csv` in each month with gaps. `yearPackPreview(storage, year, today)` gives the gap count and the dates the statements cover and leave open before saving. Replaced invoices and drafts are left out.
 
 ## Payment status
 

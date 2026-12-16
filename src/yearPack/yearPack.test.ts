@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { inFolder, openPack } from '../testing/openPack';
-import { BILL_DIR, GAP_LINE, INCOME_LINE, MAIN_ACCOUNT, saveLines, SECOND_ACCOUNT, SECOND_DECEMBER, textBytes, yearStorage } from '../testing/yearPackFixtures';
+import { AFTER_YEAR, BILL_DIR, GAP_LINE, INCOME_LINE, MAIN_ACCOUNT, saveLines, SECOND_ACCOUNT, SECOND_DECEMBER, textBytes, yearStorage } from '../testing/yearPackFixtures';
 import { exportYearPack } from './yearPack';
 
 describe('exportYearPack contents', () => {
@@ -25,7 +25,7 @@ describe('exportYearPack contents', () => {
   it('AC-01 with a year, names the zip after it', async () => {
     const storage = await yearStorage();
 
-    const pack = await exportYearPack(storage, '2026');
+    const pack = await exportYearPack(storage, '2026', AFTER_YEAR);
 
     expect(pack.fileName).toBe('year-pack-2026.zip');
   });
@@ -78,7 +78,7 @@ describe('exportYearPack contents', () => {
 
     const { rows } = await openPack(storage);
 
-    expect(rows.map((row) => [row.row, row.bank_date, row.kind, row.category, row.amount, row.document, row.vat, row.total])).toEqual([
+    expect(rows.filter((row) => row.row !== 'last-bank-line').map((row) => [row.row, row.bank_date, row.kind, row.category, row.amount_in_account_currency, row.document, row.vat, row.total])).toEqual([
       ['bank-line', '2026-10-09', 'expense', 'Meals and entertainment', '-7', null, null, null],
       ['bank-line', '2026-10-30', 'bank-fee', null, '-15', null, null, null],
       ['bank-line', '2026-12-03', 'income', null, '238', '2026-001 ; 2026-002', '38', '238'],
@@ -131,16 +131,16 @@ describe('exportYearPack contents', () => {
   it('with a year that is not YYYY, refuses', async () => {
     const storage = await yearStorage();
 
-    const exporting = exportYearPack(storage, '26');
+    const exporting = exportYearPack(storage, '26', AFTER_YEAR);
 
     await expect(exporting).rejects.toThrow('year: must be YYYY');
   });
 
-  it('with a year that has nothing, saves a zip that holds only the summary', async () => {
+  it('with a year that has nothing, saves a zip that holds only the summary with the last line of each account', async () => {
     const storage = await yearStorage();
 
     const { names, rows } = await openPack(storage, '2019');
 
-    expect({ names, rows }).toEqual({ names: ['summary-2019.xlsx'], rows: [] });
+    expect({ names, rows: rows.map((row) => row.row) }).toEqual({ names: ['summary-2019.xlsx'], rows: ['last-bank-line', 'last-bank-line'] });
   });
 });

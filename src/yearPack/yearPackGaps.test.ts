@@ -3,9 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LineKind } from '../bank/LineKind';
 import { ProofKind } from '../bank/ProofKind';
 import { openPack } from '../testing/openPack';
-import {
-  BILL_DIR, BILL_LINE, EXPENSE_DIR, GAP_LINE, INCOME_LINE, MAIN_ACCOUNT, MAIN_DECEMBER, packLine, saveLines, SECOND_ACCOUNT, SECOND_DECEMBER, textBytes, yearStorage,
-} from '../testing/yearPackFixtures';
+import { AFTER_YEAR, BILL_DIR, EXPENSE_DIR, GAP_LINE, INCOME_LINE, MAIN_ACCOUNT, MAIN_DECEMBER, packLine, saveLines, yearStorage } from '../testing/yearPackFixtures';
 import { exportYearPack, yearPackPreview } from './yearPack';
 
 describe('exportYearPack gaps', () => {
@@ -15,7 +13,7 @@ describe('exportYearPack gaps', () => {
     const { names, text, gapCount } = await openPack(storage);
 
     expect({ gapCount, files: names.filter((name) => name.endsWith('missing.csv')), rows: text('2026-10/missing.csv').split('\r\n').slice(1) }).toEqual({
-      gapCount: 1, files: ['2026-10/missing.csv'], rows: [`no-document,2026-10-09,${MAIN_ACCOUNT},${GAP_LINE.description},-7.00,`, ''],
+      gapCount: 1, files: ['2026-10/missing.csv'], rows: [`no-document,2026-10-09,${MAIN_ACCOUNT},${GAP_LINE.description},-7.00,account currency,`, ''],
     });
   });
 
@@ -95,42 +93,8 @@ describe('yearPackPreview', () => {
     const storage = await yearStorage();
     await saveLines(storage, MAIN_ACCOUNT, [packLine({ date: '2026-11-21', kind: LineKind.Income, amountCents: 500 }), GAP_LINE]);
 
-    const preview = await yearPackPreview(storage, '2026');
+    const preview = await yearPackPreview(storage, '2026', AFTER_YEAR);
 
-    expect({ preview: preview.gapCount, saved: (await exportYearPack(storage, '2026')).gapCount }).toEqual({ preview: 2, saved: 2 });
-  });
-
-  it('AC-09 with statements that leave the year open, gives the joined dates of each account', async () => {
-    const storage = await yearStorage();
-
-    const preview = await yearPackPreview(storage, '2026');
-
-    expect(preview.coverage).toEqual([
-      { account: MAIN_ACCOUNT, ranges: [{ from: '2026-10-01', to: '2026-12-31' }] },
-      { account: SECOND_ACCOUNT, ranges: [{ from: '2026-12-01', to: '2026-12-31' }] },
-    ]);
-  });
-
-  it('AC-09 with a hole between statements and one over new year, keeps the hole and stops at the year end', async () => {
-    const storage = await yearStorage();
-    await storage.remove(MAIN_DECEMBER);
-    await saveLines(storage, MAIN_ACCOUNT, [GAP_LINE]);
-    await storage.writeNew(`bank/statements/${MAIN_ACCOUNT}/2026-12-15_2027-01-31.xlsx`, textBytes('xlsx'));
-
-    const preview = await yearPackPreview(storage, '2026');
-
-    expect(preview.coverage[0]).toEqual({ account: MAIN_ACCOUNT, ranges: [{ from: '2026-10-01', to: '2026-11-30' }, { from: '2026-12-15', to: '2026-12-31' }] });
-  });
-
-  it('AC-09 with a statement named without dates, uses the first and last date of its lines', async () => {
-    const storage = await yearStorage();
-    const statementFile = `bank/statements/${SECOND_ACCOUNT}/account.xlsx`;
-    await storage.remove(SECOND_DECEMBER);
-    await storage.writeNew(statementFile, textBytes('xlsx'));
-    await saveLines(storage, SECOND_ACCOUNT, [{ ...BILL_LINE, statementFile }, { ...BILL_LINE, key: 'b', date: '2026-12-02', statementFile }]);
-
-    const preview = await yearPackPreview(storage, '2026');
-
-    expect(preview.coverage[1]).toEqual({ account: SECOND_ACCOUNT, ranges: [{ from: '2026-12-02', to: '2026-12-10' }] });
+    expect({ preview: preview.gapCount, saved: (await exportYearPack(storage, '2026', AFTER_YEAR)).gapCount }).toEqual({ preview: 2, saved: 2 });
   });
 });

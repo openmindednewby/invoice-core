@@ -3,8 +3,10 @@
 ## Unreleased
 
 - Year pack for the accountant (INV-YEARPACK-1 "Year pack for the accountant"), no new dependency:
-  - `exportYearPack(storage, year)` returns `year-pack-<year>.zip`: one folder per month with `sales/`, `purchases/` and `bank/<account>/`, a `missing.csv` where a month has gaps or missing files, and `summary-<year>.xlsx`. Documents go in the month of their own date; the payment date is the date of the linked bank line. Also returns `gapCount` and `missingFiles`.
-  - `yearPackPreview(storage, year)` gives `gapCount` and, per account, the dates of the year the imported statements cover.
+  - `exportYearPack(storage, year, today)` returns `year-pack-<year>.zip`: one folder per month with `sales/`, `purchases/` and `bank/<account>/`, a `missing.csv` where a month has gaps or missing files, and `summary-<year>.xlsx`. Documents go in the month of their own date; the payment date is the date of the linked bank line. Each document's amounts appear once; a document of another year is marked with its year. Also returns `gapCount` and `missingFiles`.
+  - A gap is a line to review, a line with no document or with an invoice number that was never issued, or an expense with no receipt.
+  - `yearPackPreview(storage, year, today)` gives `gapCount` and, per account, the dates the statements cover (`ranges`), the dates they do not (`uncovered`) and `lastLineDate`.
+- `readLedger` sets `invoicesIssued` on a line whose bank text names invoices (never stored). `proofMissing`, `missingProof`, `bankProofPack` and `auditSummary` no longer count such a line as missing proof when all its invoices are issued, and do count it when one is not.
 
 ## 0.24.0
 

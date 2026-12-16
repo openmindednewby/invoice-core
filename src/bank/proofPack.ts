@@ -21,7 +21,10 @@ function proofCell(line: LedgerLine): string {
   if (proofMissing(line)) {
     return MISSING_PROOF;
   }
-  return line.proof === null ? '' : line.proof.files.join(FILE_SEPARATOR);
+  if (line.proof === null) {
+    return line.invoicesIssued === true ? line.invoiceNumbers.join(FILE_SEPARATOR) : '';
+  }
+  return line.proof.files.join(FILE_SEPARATOR);
 }
 
 function row(line: LedgerLine, names: Map<string, string>): string {

@@ -21,6 +21,8 @@ export const SECOND_ACCOUNT = '000000000002';
 export const MAIN_AUTUMN = `bank/statements/${MAIN_ACCOUNT}/2026-10-01_2026-11-30.xlsx`;
 export const MAIN_DECEMBER = `bank/statements/${MAIN_ACCOUNT}/2026-12-01_2026-12-31.xlsx`;
 export const SECOND_DECEMBER = `bank/statements/${SECOND_ACCOUNT}/2026-12-01_2026-12-31.xlsx`;
+export const AFTER_YEAR = '2027-01-31';
+export const OLD_BILL_DIR = 'bills/2025/sample-12';
 export const BILL_DIR = 'bills/2026/example-77';
 export const EXPENSE_DIR = 'expenses/2026/2026-11-14-example';
 
@@ -66,6 +68,14 @@ async function addPurchases(storage: InvoiceStorage): Promise<void> {
   await addProof(storage, bill.dir, [{ name: 'transfer.pdf', bytes: textBytes('%PDF transfer') }], '2026-12-11');
   const expense = await addExpense(storage, expenseInput());
   await addReceipt(storage, expense.dir, [{ name: 'coffee.jpg', bytes: textBytes('jpg coffee') }]);
+}
+
+/** Files a synthetic bill of December 2025. */
+export async function addOldBill(storage: InvoiceStorage): Promise<void> {
+  await addBill(storage, textBytes('%PDF old bill'), {
+    supplier: 'Sample Supplier', supplierVat: '10000003X', number: '12', issueDate: '2025-12-28', dueDate: null, currency: 'EUR',
+    netCents: 588, vatCents: 112, notSubjectToVatCents: 0, totalCents: 700, payTo: { bank: '', iban: '', swift: '' },
+  });
 }
 
 /** A synthetic 2026 with sales, purchases and the lines of two bank accounts. */

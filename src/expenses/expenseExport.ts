@@ -32,7 +32,8 @@ interface CostRow {
   line: string;
 }
 
-function billReclaimable(bill: Bill): number {
+/** A bill's reclaimable VAT: its VAT when the supplier has a VAT number, else none. */
+export function billReclaimable(bill: Bill): number {
   return bill.supplierVat.trim() !== '' ? bill.vatCents : 0;
 }
 
@@ -45,11 +46,16 @@ function billRow(bill: Bill): CostRow {
   return { date: bill.issueDate, line };
 }
 
+/** An expense's reclaimable VAT. */
+export function expenseReclaimable(expense: Expense): number {
+  return expense.vatReclaimable ? expense.vatCents : 0;
+}
+
 function expenseRow(expense: Expense, names: Map<string, string>): CostRow {
   const line = [
     'expense', expense.date, textCell(expense.supplier), textCell(expense.supplierVat), '', textCell(names.get(expense.category) ?? expense.category),
     textCell(expense.description), expense.currency, centsToAmount(expense.netCents), centsToAmount(expense.vatCents),
-    expense.vatRate === null ? '' : String(expense.vatRate), centsToAmount(expense.vatReclaimable ? expense.vatCents : 0), centsToAmount(0),
+    expense.vatRate === null ? '' : String(expense.vatRate), centsToAmount(expenseReclaimable(expense)), centsToAmount(0),
     centsToAmount(expense.totalCents), receiptMissing(expense) ? 'receipt-missing' : 'paid', expense.date, expense.paidFrom,
     expense.paidBackOn ?? '', String(expense.receiptFiles.length),
   ].join(',');
