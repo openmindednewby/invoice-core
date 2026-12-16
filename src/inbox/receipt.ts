@@ -98,6 +98,8 @@ export interface IncomingFile {
 export interface AddedReceipt {
   receipt: InboxReceipt;
   isNew: boolean;
+  /** Whether the owner had removed it and adding its file by hand put it back; isNew is then false. */
+  isBroughtBack: boolean;
 }
 
 export interface InboxList {

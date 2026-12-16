@@ -60,7 +60,7 @@ Invoices number `2030-001`, credit notes `CN-2030-001`, each gap-free per year o
 
 ## Receipt inbox
 
-`addInboxFiles` keeps receipts in `inbox/` and `matchReceipts` links each one that has exactly one sure bank line; it also runs after every `importStatement`. Pass null for a value that was not read. Show `suggestions` for the rest, and call `matchReceipts` again after `saveReceiptValues`.
+`addInboxFiles` keeps receipts in `inbox/` and `matchReceipts` links each one that has exactly one sure bank line; it also runs after every `importStatement`. Pass null for a value that was not read. Show `suggestions` for the rest, and call `matchReceipts` again after `saveReceiptValues`. A removed receipt comes back (`isBroughtBack`) when its file is added by hand, never by mail.
 
 ## Owner's personal purchases
 
