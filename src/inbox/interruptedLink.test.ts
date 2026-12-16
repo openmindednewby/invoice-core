@@ -4,6 +4,7 @@ import { readLedger } from '../bank/ledgerStore';
 import { linkProof } from '../bank/proof';
 import { ProofKind } from '../bank/ProofKind';
 import { listExpenses, readExpense, saveExpense } from '../expenses/expenseFolder';
+import { createMemoryStorage } from '../memoryStorage';
 import type { InvoiceStorage } from '../storage';
 import { cardLine, filesOf, incoming, NOW, stoppingAt, storageWith } from '../testing/inboxFixtures';
 import { MAIN_ACCOUNT } from '../testing/yearPackFixtures';
@@ -14,11 +15,24 @@ import { ReceiptState } from './ReceiptState';
 
 const L1 = cardLine('L1', '2026-11-15');
 const MOST_WRITES = 20;
-const AFTER_EXPENSE = 3;
+const AFTER_EXPENSE: Array<[string, number]> = [['before its folder is recorded', 0], ['after its folder is recorded', 1]];
 
 interface Started {
   storage: InvoiceStorage;
   id: string;
+}
+
+async function stopWithExpense(storage: InvoiceStorage, extraWrites: number): Promise<string> {
+  let write = 1;
+  while ((await listExpenses(storage)).expenses.length === 0 && write < MOST_WRITES) {
+    write += 1;
+    const copy = createMemoryStorage(await filesOf(storage));
+    await matchReceipts(stoppingAt(copy, write)).catch(() => undefined);
+    if ((await listExpenses(copy)).expenses.length > 0) {
+      await matchReceipts(stoppingAt(storage, write + extraWrites)).catch(() => undefined);
+    }
+  }
+  return (await listExpenses(storage)).expenses[0]?.dir ?? 'none';
 }
 
 interface Interruptions {
@@ -68,11 +82,10 @@ describe('matchReceipts after a stop halfway', () => {
     expect({ stopped: stops.length >= 6, filed: Object.keys(expected).some((path) => path.startsWith('expenses/')), wrong }).toEqual({ stopped: true, filed: true, wrong: [] });
   });
 
-  it('AC-16 with an expense changed between a stop and the rerun, finishes the link and keeps the edit', async () => {
+  it.each(AFTER_EXPENSE)('AC-16 with an expense changed after a stop %s, finishes the link, keeps the edit and files no second expense', async (_when, extraWrites) => {
     const { storage } = await readyToLink();
-    await matchReceipts(stoppingAt(storage, AFTER_EXPENSE + 1)).catch(() => undefined);
-    const dir = (await listExpenses(storage)).expenses[0]?.dir ?? 'none';
-    await saveExpense(storage, { ...(await readExpense(storage, dir)), description: 'Client coffee' });
+    const dir = await stopWithExpense(storage, extraWrites);
+    await saveExpense(storage, { ...(await readExpense(storage, dir)), description: 'Client coffee', netCents: 900, totalCents: 900 });
 
     await matchReceipts(storage);
 
@@ -81,9 +94,23 @@ describe('matchReceipts after a stop halfway', () => {
       .toEqual({ expenses: [['Client coffee', ['a.pdf']]], proof: dir });
   });
 
+  it('AC-16 with the expense changed and the line linked by hand after a stop, keeps both and puts the receipt back in waiting', async () => {
+    const { storage } = await readyToLink();
+    const dir = await stopWithExpense(storage, 1);
+    await saveExpense(storage, { ...(await readExpense(storage, dir)), description: 'Client coffee' });
+    await linkProof(storage, { account: MAIN_ACCOUNT, key: 'L1' }, ProofKind.Invoice, '2026-001');
+
+    const { linked } = await matchReceipts(storage);
+
+    expect({
+      linked, state: (await listInbox(storage)).receipts[0]?.state, expenses: (await listExpenses(storage)).expenses.map(({ description }) => description),
+      proof: (await readLedger(storage, MAIN_ACCOUNT))[0]?.proof?.ref,
+    }).toEqual({ linked: [], state: ReceiptState.Waiting, expenses: ['Client coffee'], proof: '2026-001' });
+  });
+
   it('AC-16 with a line linked by hand between a stop and the rerun, keeps that link and puts the receipt back in waiting', async () => {
     const { storage } = await readyToLink();
-    await matchReceipts(stoppingAt(storage, AFTER_EXPENSE + 1)).catch(() => undefined);
+    await stopWithExpense(storage, 1);
     const halfway = (await listExpenses(storage)).expenses.length;
     await linkProof(storage, { account: MAIN_ACCOUNT, key: 'L1' }, ProofKind.Invoice, '2026-001');
 

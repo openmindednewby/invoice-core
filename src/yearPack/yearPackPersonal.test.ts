@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { markPersonal, recordRepayment } from '../bank/personal';
+import { cancelRepayment, markPersonal, recordRepayment } from '../bank/personal';
 import { cardLine } from '../testing/inboxFixtures';
 import { csvRows, openPack } from '../testing/openPack';
 import { FEE_LINE, GAP_LINE, INCOME_LINE, MAIN_ACCOUNT, saveLines, yearStorage } from '../testing/yearPackFixtures';
@@ -26,6 +26,18 @@ describe('exportYearPack personal list', () => {
         ['repayment', '2026-11-25', '', '', '-50.00'], ['owed-after', '2026-12-31', '', '', '20.00'],
       ],
     });
+  });
+
+  it('AC-26 with a repayment cancelled in the next year, lists both in its own year and leaves the total', async () => {
+    const storage = await yearStorage();
+    await recordRepayment(storage, '2026-11-25', 5000);
+    await cancelRepayment(storage, '1', '2027-01-05');
+
+    const { text } = await openPack(storage);
+
+    expect(csvRows(text(FILE))).toEqual([
+      ['owed-before', '2026-01-01', '', '', '0.00'], ['repayment', '2026-11-25', '', '', '-50.00'], ['repayment-cancelled', '2027-01-05', '', '', '50.00'], ['owed-after', '2026-12-31', '', '', '0.00'],
+    ]);
   });
 
   it('AC-26 with a repayment recorded, adds only the list and leaves the summary and the gap count', async () => {

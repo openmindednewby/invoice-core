@@ -154,10 +154,14 @@ async function addStatement(storage: InvoiceStorage, statement: BocStatement, op
   });
 }
 
+function matchingFailed(error: unknown): MatchResult {
+  return { linked: [], suggestions: [], problems: [{ receiptId: null, errors: [{ path: 'matching', message: error instanceof Error ? error.message : String(error) }] }] };
+}
+
 /** Adds the statement lines not stored yet, keeps each different original file, then matches waiting receipts. */
 export async function importStatement(storage: InvoiceStorage, statement: BocStatement, options: ImportOptions): Promise<ImportResult> {
   const result = await addStatement(storage, statement, options);
-  const matching = await matchReceipts(storage);
+  const matching = await matchReceipts(storage).catch(matchingFailed);
   if (matching.linked.length === 0) {
     return { ...result, matching };
   }

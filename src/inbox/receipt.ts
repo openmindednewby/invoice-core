@@ -1,4 +1,5 @@
 import type { LedgerLine, LineRef } from '../bank/bankLine';
+import type { ProofKind } from '../bank/ProofKind';
 import type { ExpenseInput } from '../expenses/expenseFile';
 import type { FieldError } from '../types';
 import type { LinkedBy } from './LinkedBy';
@@ -29,11 +30,35 @@ export interface ReceiptSource {
   mail: ReceiptMail | null;
 }
 
+export interface RecordRef {
+  kind: ProofKind.Expense | ProofKind.Bill;
+  ref: string;
+}
+
+export interface NewExpense {
+  expense: ExpenseInput;
+  dirsBefore: string[];
+}
+
 export interface ReceiptLink extends LineRef {
   by: LinkedBy;
-  expense: ExpenseInput;
-  expenseDir: string | null;
-  dirsBefore: string[];
+  record: RecordRef | null;
+  created: NewExpense | null;
+  attaches: boolean;
+}
+
+export interface LinkChoice {
+  record: RecordRef | null;
+}
+
+export interface ExistingCost extends RecordRef {
+  number: string | null;
+  supplier: string;
+  date: string;
+  totalCents: number;
+  currency: string;
+  linked: boolean;
+  sameFile: boolean;
 }
 
 export interface InboxReceipt {
@@ -72,6 +97,7 @@ export interface LineSuggestion {
 
 export interface ReceiptSuggestions {
   receiptId: string;
+  existing: ExistingCost[];
   lines: LineSuggestion[];
 }
 

@@ -117,7 +117,7 @@ export { listBankAccounts, readLedger } from './bank/ledgerStore';
 export { LineKind } from './bank/LineKind';
 export { deletePayeeRule, readPayeeRules, upsertPayeeRule } from './bank/payeeRules';
 export type { PayeeRule } from './bank/payeeRules';
-export { markPersonal, ownerDebtOf, PERSONAL_JSON, readOwnerDebt, recordRepayment, recordRepaymentLine, undoPersonal } from './bank/personal';
+export { cancelRepayment, markPersonal, ownerDebtOf, PERSONAL_JSON, readOwnerDebt, recordRepayment, recordRepaymentLine, undoPersonal } from './bank/personal';
 export type { OwnerDebt, Repayment } from './bank/personal';
 export { linkProof, missingProof, needsProof, proofFiles, proofMissing, unlinkProof } from './bank/proof';
 export { ProofKind } from './bank/ProofKind';
@@ -131,7 +131,8 @@ export type { InboxOptions } from './inbox/inbox';
 export { LinkedBy } from './inbox/LinkedBy';
 export { linkReceipt, matchReceipts, undoReceiptLink } from './inbox/matching';
 export type {
-  AddedFiles, AddedReceipt, InboxList, InboxReceipt, IncomingFile, LineSuggestion, MatchProblem, MatchResult, ReceiptLink, ReceiptMail, ReceiptSource, ReceiptSuggestions, ReceiptValues,
+  AddedFiles, AddedReceipt, ExistingCost, InboxList, InboxReceipt, IncomingFile, LineSuggestion, LinkChoice, MatchProblem, MatchResult, NewExpense, ReceiptLink, ReceiptMail, ReceiptSource,
+  ReceiptSuggestions, ReceiptValues, RecordRef,
 } from './inbox/receipt';
 export { ReceiptRoute } from './inbox/ReceiptRoute';
 export { ReceiptState } from './inbox/ReceiptState';

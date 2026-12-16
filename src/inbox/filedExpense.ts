@@ -2,29 +2,21 @@ import { paymentMethodOf } from '../audit/paymentMethodOf';
 import { PaymentMethod } from '../audit/PaymentMethod';
 import type { LedgerLine } from '../bank/bankLine';
 import { payeeKey, payeeOf } from '../bank/payeeText';
+import { copyProofFiles } from '../bills/billProof';
 import { readCategories } from '../expenses/categories';
 import { expenseToJson } from '../expenses/expenseFile';
 import type { ExpenseInput } from '../expenses/expenseFile';
 import { addExpense, expenseDir, newExpense, readExpense } from '../expenses/expenseFolder';
-import { EXPENSE_JSON, expenseLock, RECEIPT_DIR } from '../expenses/expensePaths';
-import { addReceipt } from '../expenses/expenseReceipt';
+import { EXPENSE_JSON, expenseLock, firstFree, RECEIPT_DIR } from '../expenses/expensePaths';
 import { PaidFrom } from '../expenses/PaidFrom';
-import { isOsFile, sameBytes, toJson } from '../folder';
+import { isOsFile, toJson } from '../folder';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
-import type { InboxReceipt, ReceiptLink } from './receipt';
+import type { InboxReceipt, NewExpense } from './receipt';
+import { copiesIn, originalBytes, removeFiles } from './recordFiles';
 
 const NO_CATEGORY = 'other';
 const REQUIRED = 'is required';
-
-/** The stored bytes of a receipt; throws InvoiceError when its file is gone. */
-export async function originalBytes(storage: InvoiceStorage, { file }: InboxReceipt): Promise<Uint8Array> {
-  const bytes = file === null ? null : await storage.readBytes(file);
-  if (bytes === null) {
-    throw new InvoiceError([{ path: 'file', message: `file not found: ${file ?? 'no file'}` }]);
-  }
-  return bytes;
-}
 
 async function categoryOf(storage: InvoiceStorage, receipt: InboxReceipt, line: LedgerLine): Promise<string> {
   const ids = (await readCategories(storage)).map(({ id }) => id);
@@ -49,6 +41,10 @@ export async function expenseOf(storage: InvoiceStorage, receipt: InboxReceipt, 
   };
 }
 
+function receiptFolder(dir: string): string {
+  return `${dir}/${RECEIPT_DIR}`;
+}
+
 /** The expense folders already filed for the same day and supplier. */
 export async function filedDirs(storage: InvoiceStorage, { supplier, date }: ExpenseInput): Promise<string[]> {
   const base = expenseDir(supplier, date);
@@ -58,48 +54,32 @@ export async function filedDirs(storage: InvoiceStorage, { supplier, date }: Exp
   return filed.flat();
 }
 
-function jsonOf(expense: ExpenseInput, receiptFiles: string[]): string {
-  return toJson(expenseToJson({ ...newExpense(expense, '', null), receiptFiles }));
+async function fileAroundOriginal(storage: InvoiceStorage, receipt: InboxReceipt, expense: ExpenseInput, filed: string[]): Promise<string> {
+  const bytes = await originalBytes(storage, receipt);
+  const planned = firstFree(expenseDir(expense.supplier, expense.date), new Set(filed));
+  if ((await copiesIn(storage, receiptFolder(planned), bytes)).length === 0) {
+    await copyProofFiles(storage, receiptFolder(planned), [{ name: receipt.fileName ?? '', bytes }]);
+  }
+  const { dir } = await addExpense(storage, expense);
+  if (dir !== planned) {
+    await removeFiles(storage, receiptFolder(planned), await copiesIn(storage, receiptFolder(planned), bytes));
+  }
+  return dir;
 }
 
-/** The folder of the link's expense: the recorded one, the one a stopped run left behind, or a new one. */
-export async function fileLinkExpense(storage: InvoiceStorage, { expense, expenseDir: recorded, dirsBefore }: ReceiptLink): Promise<string> {
+/** The folder of the expense a link makes; one a stopped run filed is known by the original in it, even when edited. */
+export async function fileNewExpense(storage: InvoiceStorage, receipt: InboxReceipt, { expense, dirsBefore }: NewExpense, recorded: string | null): Promise<string> {
   const filed = await filedDirs(storage, expense);
   if (recorded !== null && filed.includes(recorded)) {
     return recorded;
   }
+  const bytes = await originalBytes(storage, receipt);
   for (const dir of filed.filter((candidate) => !dirsBefore.includes(candidate))) {
-    if ((await storage.readText(`${dir}/${EXPENSE_JSON}`)) === jsonOf(expense, [])) {
+    if ((await copiesIn(storage, receiptFolder(dir), bytes)).length > 0) {
       return dir;
     }
   }
-  return (await addExpense(storage, expense)).dir;
-}
-
-async function copiesIn(storage: InvoiceStorage, dir: string, bytes: Uint8Array): Promise<string[]> {
-  const names = await storage.list(`${dir}/${RECEIPT_DIR}`);
-  const copies = await Promise.all(names.map(async (name) => {
-    const stored = await storage.readBytes(`${dir}/${RECEIPT_DIR}/${name}`);
-    return stored !== null && sameBytes(stored, bytes) ? [name] : [];
-  }));
-  return copies.flat();
-}
-
-async function removeCopies(storage: InvoiceStorage, dir: string, names: string[]): Promise<void> {
-  for (const name of names) {
-    await storage.remove(`${dir}/${RECEIPT_DIR}/${name}`);
-  }
-}
-
-/** Attaches the original to the expense once, clearing a copy a stopped run left unrecorded. */
-export async function attachOriginal(storage: InvoiceStorage, dir: string, receipt: InboxReceipt): Promise<void> {
-  const bytes = await originalBytes(storage, receipt);
-  const { receiptFiles } = await readExpense(storage, dir);
-  const copies = await copiesIn(storage, dir, bytes);
-  if (!copies.some((name) => receiptFiles.includes(name))) {
-    await removeCopies(storage, dir, copies);
-    await addReceipt(storage, dir, [{ name: receipt.fileName ?? '', bytes }]);
-  }
+  return fileAroundOriginal(storage, receipt, expense, filed);
 }
 
 async function isUnchanged(storage: InvoiceStorage, dir: string, expense: ExpenseInput, copies: string[]): Promise<boolean> {
@@ -108,21 +88,21 @@ async function isUnchanged(storage: InvoiceStorage, dir: string, expense: Expens
     return true;
   }
   const { receiptFiles } = await readExpense(storage, dir);
-  const names = (await storage.list(`${dir}/${RECEIPT_DIR}`)).filter((name) => !isOsFile(name));
+  const names = (await storage.list(receiptFolder(dir))).filter((name) => !isOsFile(name));
   const others = (await storage.list(dir)).filter((name) => !isOsFile(name) && name !== EXPENSE_JSON && name !== RECEIPT_DIR);
   const onlyOurs = others.length === 0 && names.every((name) => copies.includes(name)) && receiptFiles.every((name) => copies.includes(name));
-  return onlyOurs && text === jsonOf(expense, receiptFiles);
+  return onlyOurs && text === toJson(expenseToJson({ ...newExpense(expense, dir, null), receiptFiles }));
 }
 
 /** Deletes the expense a link made, and returns false with nothing deleted when anything in it changed since. */
-export function removeLinkExpense(storage: InvoiceStorage, receipt: InboxReceipt, link: ReceiptLink, dir: string): Promise<boolean> {
+export function removeNewExpense(storage: InvoiceStorage, receipt: InboxReceipt, { expense }: NewExpense, dir: string): Promise<boolean> {
   return storage.withLock(expenseLock(dir), async () => {
-    const copies = await copiesIn(storage, dir, await originalBytes(storage, receipt));
-    if (!(await isUnchanged(storage, dir, link.expense, copies))) {
+    const copies = await copiesIn(storage, receiptFolder(dir), await originalBytes(storage, receipt));
+    if (!(await isUnchanged(storage, dir, expense, copies))) {
       return false;
     }
     await storage.remove(`${dir}/${EXPENSE_JSON}`);
-    await removeCopies(storage, dir, copies);
+    await removeFiles(storage, receiptFolder(dir), copies);
     return true;
   });
 }

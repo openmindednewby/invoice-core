@@ -47,7 +47,8 @@ function checkPaidOn(bill: Bill, paidOn: string): void {
   }
 }
 
-function lockName(dir: string): string {
+/** The lock name for one bill folder. */
+export function billLock(dir: string): string {
   return `bill:${dir}`;
 }
 
@@ -74,7 +75,7 @@ export async function copyProofFiles(storage: InvoiceStorage, folder: string, fi
 
 /** Copies proofs into proof/ under names never used before, and marks the bill paid when a paid-on date is given. */
 export function addProof(storage: InvoiceStorage, dir: string, files: ProofFile[], paidOn: string | null): Promise<Bill> {
-  return storage.withLock(lockName(dir), async () => {
+  return storage.withLock(billLock(dir), async () => {
     checkProofTypes(files, PROOF_DIR);
     const bill = await readBill(storage, dir);
     if (paidOn !== null) {
@@ -90,7 +91,7 @@ export function addProof(storage: InvoiceStorage, dir: string, files: ProofFile[
 
 /** Marks a bill paid on a date not before its issue date. */
 export function markBillPaid(storage: InvoiceStorage, dir: string, paidOn: string): Promise<Bill> {
-  return storage.withLock(lockName(dir), async () => {
+  return storage.withLock(billLock(dir), async () => {
     const bill = await readBill(storage, dir);
     checkPaidOn(bill, paidOn);
     const updated: Bill = { ...bill, status: BillStatus.Paid, paidOn };
@@ -101,7 +102,7 @@ export function markBillPaid(storage: InvoiceStorage, dir: string, paidOn: strin
 
 /** Marks a bill unpaid again; its proofs stay in proof/. */
 export function markBillUnpaid(storage: InvoiceStorage, dir: string): Promise<Bill> {
-  return storage.withLock(lockName(dir), async () => {
+  return storage.withLock(billLock(dir), async () => {
     const updated: Bill = { ...(await readBill(storage, dir)), status: BillStatus.Unpaid, paidOn: null };
     await saveBill(storage, updated);
     return updated;

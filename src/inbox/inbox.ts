@@ -29,7 +29,7 @@ function checkFiles(files: IncomingFile[]): void {
 }
 
 function isSamePart(stored: ReceiptMail | null, mail: ReceiptMail | null): boolean {
-  return stored !== null && mail !== null && stored.messageId === mail.messageId && stored.partId === mail.partId;
+  return stored !== null && mail !== null && mail.partId !== null && stored.messageId === mail.messageId && stored.partId === mail.partId;
 }
 
 function findKnown(known: InboxReceipt[], id: string, mail: ReceiptMail | null): InboxReceipt | undefined {

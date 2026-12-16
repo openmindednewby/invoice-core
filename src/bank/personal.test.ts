@@ -3,11 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { InvoiceStorage } from '../storage';
 import { cardLine, filesOf, storageWith } from '../testing/inboxFixtures';
 import { MAIN_ACCOUNT } from '../testing/yearPackFixtures';
+import { setLineKind } from './classify';
 import { ClassSource } from './ClassSource';
 import { LineKind } from './LineKind';
 import { readLedger } from './ledgerStore';
 import { readPayeeRules } from './payeeRules';
-import { markPersonal, readOwnerDebt, recordRepayment, recordRepaymentLine, undoPersonal } from './personal';
+import { cancelRepayment, markPersonal, readOwnerDebt, recordRepayment, recordRepaymentLine, undoPersonal } from './personal';
 import { linkProof, missingProof } from './proof';
 import { ProofKind } from './ProofKind';
 
@@ -100,7 +101,7 @@ describe('recordRepayment', () => {
     const { personalCents, repaidCents, owedCents, lines, repayments } = await readOwnerDebt(storage);
     expect({ personalCents, repaidCents, owedCents, lines: lines.length, repayments }).toEqual({
       personalCents: 4000, repaidCents: 2500, owedCents: 1500, lines: 1,
-      repayments: [{ date: '2026-11-25', amountCents: 1000, line: null }, { date: '2026-11-28', amountCents: 1500, line: BACK }],
+      repayments: [{ id: '1', date: '2026-11-25', amountCents: 1000, line: null, cancelledOn: null }, { id: '2', date: '2026-11-28', amountCents: 1500, line: BACK, cancelledOn: null }],
     });
   });
 
@@ -124,6 +125,26 @@ describe('recordRepayment', () => {
     await expect(refused).rejects.toThrow('line: is already a repayment');
   });
 
+  it.each([
+    ['a document', { proof: { kind: ProofKind.Invoice, ref: '2026-001', files: [] } }], ['an invoice named by the bank', { invoiceNumbers: ['2026-001'], description: 'INVOICE 2026-001' }],
+  ])('AC-26 with money in that has %s, refuses', async (_case, overrides) => {
+    const storage = await storageWith([cardLine('BACK', '2026-11-28', 1500, { kind: LineKind.Income, ...overrides })]);
+
+    const refused = recordRepaymentLine(storage, BACK);
+
+    await expect(refused).rejects.toThrow('line: pays an invoice or has a document');
+  });
+
+  it('AC-26 with a repayment line set to personal later, counts it once', async () => {
+    const storage = await ledger();
+    await recordRepaymentLine(storage, BACK);
+    await setLineKind(storage, BACK, LineKind.OwnerPersonal, null);
+
+    const { owedCents, lines } = await readOwnerDebt(storage);
+
+    expect({ owedCents, lines }).toEqual({ owedCents: -1500, lines: [] });
+  });
+
   it('AC-26 with a bank line going out, refuses', async () => {
     const storage = await ledger();
 
@@ -131,4 +152,38 @@ describe('recordRepayment', () => {
 
     await expect(refused).rejects.toThrow('line: is not money in');
   });
+});
+
+describe('cancelRepayment', () => {
+  it('AC-26 with a repayment recorded by mistake, raises the total again and keeps the repayment with its cancellation', async () => {
+    const storage = await ledger();
+    await markPersonal(storage, SHOP);
+    await recordRepayment(storage, '2026-11-25', 1000);
+
+    await cancelRepayment(storage, '1', '2026-11-26');
+
+    const { owedCents, repaidCents, repayments } = await readOwnerDebt(storage);
+    expect({ owedCents, repaidCents, repayments }).toEqual({ owedCents: 4000, repaidCents: 0, repayments: [{ id: '1', date: '2026-11-25', amountCents: 1000, line: null, cancelledOn: '2026-11-26' }] });
+  });
+
+  it('AC-26 with a cancelled bank repayment, lets the line be recorded again', async () => {
+    const storage = await ledger();
+    await recordRepaymentLine(storage, BACK);
+    await cancelRepayment(storage, '1', '2026-11-29');
+
+    await recordRepaymentLine(storage, BACK);
+
+    const { repaidCents, repayments } = await readOwnerDebt(storage);
+    expect({ repaidCents, ids: repayments.map(({ id, cancelledOn }) => [id, cancelledOn]) }).toEqual({ repaidCents: 1500, ids: [['1', '2026-11-29'], ['2', null]] });
+  });
+
+  it.each([['an unknown repayment', '9', '2026-11-26', 'repayment: no open repayment 9'], ['a date that does not exist', '1', '2026-02-30', 'cancelledOn: must be a real date']])(
+    'AC-26 with %s, refuses', async (_case, id, on, message) => {
+      const storage = await ledger();
+      await recordRepayment(storage, '2026-11-25', 1000);
+
+      const refused = cancelRepayment(storage, id, on);
+
+      await expect(refused).rejects.toThrow(message);
+    });
 });

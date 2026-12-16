@@ -44,7 +44,7 @@ describe('matchReceipts sure matches', () => {
         totalCents: 700, currency: 'EUR', paidFrom: PaidFrom.CompanyCard, receiptFiles: ['till.pdf'],
       },
       file: file.bytes, proof: { kind: ProofKind.Expense, ref: dir, files: [`${dir}/receipt/till.pdf`] },
-      receipt: { state: ReceiptState.Linked, link: { by: LinkedBy.App, account: MAIN_ACCOUNT, key: 'L1', expenseDir: dir } },
+      receipt: { state: ReceiptState.Linked, link: { by: LinkedBy.App, account: MAIN_ACCOUNT, key: 'L1', record: { kind: ProofKind.Expense, ref: dir } } },
     });
   });
 

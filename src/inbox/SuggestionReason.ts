@@ -1,5 +1,7 @@
 export const enum SuggestionReason {
   Fits = 'fits',
+  AlreadyEntered = 'already-entered',
+  NamesBill = 'names-bill',
   SeveralLines = 'several-lines',
   SeveralReceipts = 'several-receipts',
   CurrencyUnsure = 'currency-unsure',

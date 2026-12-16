@@ -57,6 +57,15 @@ describe('addInboxFiles', () => {
     expect(added.map(({ isNew, receipt }) => [isNew, receipt.fileName])).toEqual([[false, 'a.pdf'], [true, 'c.pdf']]);
   });
 
+  it('AC-11 with two attachments of one mail that have no part id, keeps both and drops only the same bytes', async () => {
+    const storage = createMemoryStorage();
+    const mail = mailOf('m1', null);
+
+    const { added } = await addInboxFiles(storage, [incoming('a.pdf', {}, mail), incoming('b.pdf', {}, mail), incoming('a.pdf', {}, mail)], NOW);
+
+    expect(added.map(({ isNew, receipt }) => [isNew, receipt.fileName])).toEqual([[true, 'a.pdf'], [true, 'b.pdf'], [false, 'a.pdf']]);
+  });
+
   it('AC-11 with a linked and a removed receipt, adds neither again', async () => {
     const storage = await storageWith([cardLine('L1', '2026-11-15')]);
     await addInboxFiles(storage, [incoming('linked.pdf')], NOW);
@@ -143,6 +152,29 @@ describe('removeInboxReceipt', () => {
 });
 
 describe('listInbox', () => {
+  it.each(['values', 'source', 'undoneLines'])('with a record whose %s is null, lists it as broken', async (field) => {
+    const storage = createMemoryStorage();
+    const { added } = await addInboxFiles(storage, [incoming('a.pdf')], NOW);
+    const id = added[0]?.receipt.id ?? '';
+    const record = JSON.parse(String(await storage.readText(`inbox/${id}/receipt.json`))) as object;
+    await storage.replace(`inbox/${id}/receipt.json`, JSON.stringify({ ...record, [field]: null }));
+
+    const listed = await listInbox(storage);
+
+    expect(listed).toEqual({ receipts: [], broken: [`inbox/${id}`] });
+  });
+
+  it('with a linked record that holds no link, lists it as broken', async () => {
+    const storage = createMemoryStorage();
+    const { added } = await addInboxFiles(storage, [incoming('a.pdf')], NOW);
+    const id = added[0]?.receipt.id ?? '';
+    await storage.replace(`inbox/${id}/receipt.json`, JSON.stringify({ ...added[0]?.receipt, state: ReceiptState.Linked }));
+
+    const listed = await listInbox(storage);
+
+    expect(listed).toEqual({ receipts: [], broken: [`inbox/${id}`] });
+  });
+
   it('with a damaged record, names its folder and still lists the others', async () => {
     const storage = createMemoryStorage({ 'inbox/bad/receipt.json': '{', 'inbox/desktop.ini': 'x' });
     await addInboxFiles(storage, [incoming('a.pdf')], NOW);

@@ -3,12 +3,13 @@ import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
 import { attempt } from './attempt';
 import type { InboxList, InboxReceipt } from './receipt';
-import type { ReceiptState } from './ReceiptState';
+import { ReceiptState } from './ReceiptState';
 
 export const INBOX_DIR = 'inbox';
 export const INBOX_LOCK = 'receipt-inbox';
 const RECEIPT_JSON = 'receipt.json';
 const LABEL = 'receipt';
+const WITH_LINK = new Set<unknown>([ReceiptState.Linking, ReceiptState.Linked, ReceiptState.Undoing]);
 
 /** The folder of one receipt: inbox/<id>. */
 export function receiptDir(id: string): string {
@@ -19,9 +20,13 @@ function recordPath(id: string): string {
   return `${receiptDir(id)}/${RECEIPT_JSON}`;
 }
 
+function isObject(value: unknown): boolean {
+  return typeof value === 'object' && value !== null;
+}
+
 function isReceipt(value: Partial<InboxReceipt>): value is InboxReceipt {
-  const hasDetails = typeof value.values === 'object' && typeof value.source === 'object' && Array.isArray(value.undoneLines);
-  return hasDetails && typeof value.id === 'string' && typeof value.state === 'string' && typeof value.addedAt === 'string';
+  const hasDetails = isObject(value.values) && isObject(value.source) && Array.isArray(value.undoneLines);
+  return hasDetails && isObject(value.link) === WITH_LINK.has(value.state) && typeof value.id === 'string' && typeof value.state === 'string' && typeof value.addedAt === 'string';
 }
 
 /** Reads one receipt of the inbox; throws InvoiceError when it is missing or damaged. */

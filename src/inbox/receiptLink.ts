@@ -1,67 +1,125 @@
 import type { LedgerLine } from '../bank/bankLine';
 import { findLine, listBankAccounts, readLedger } from '../bank/ledgerStore';
-import { linkOpenLine, unlinkProofOf } from '../bank/proof';
+import { linkOpenLine, proofFiles, unlinkProofOf } from '../bank/proof';
 import { ProofKind } from '../bank/ProofKind';
+import { BILL_JSON } from '../bills/billFolder';
 import { checkExpenseInput } from '../expenses/expenseFolder';
+import { EXPENSE_JSON } from '../expenses/expensePaths';
+import { sameBytes } from '../folder';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
-import { attachOriginal, expenseOf, filedDirs, fileLinkExpense, originalBytes, removeLinkExpense } from './filedExpense';
+import { expenseOf, filedDirs, fileNewExpense, removeNewExpense } from './filedExpense';
 import type { LinkedBy } from './LinkedBy';
-import type { InboxReceipt, ReceiptLink } from './receipt';
+import type { InboxReceipt, NewExpense, ReceiptLink, RecordRef } from './receipt';
 import { ReceiptState } from './ReceiptState';
 import { saveReceipt } from './receiptStore';
+import { attachOriginal, detachOriginal, originalBytes } from './recordFiles';
 
-const EXPENSE = 'expense';
+const RECORD = 'record';
+
+interface FiledLink extends ReceiptLink {
+  record: RecordRef;
+}
 
 async function putBack(storage: InvoiceStorage, receipt: InboxReceipt, link: ReceiptLink, undoneLines = receipt.undoneLines): Promise<InboxReceipt> {
-  if (link.expenseDir !== null) {
-    await unlinkProofOf(storage, link, link.expenseDir);
+  if (link.record !== null) {
+    await unlinkProofOf(storage, link, link.record.ref);
   }
   return saveReceipt(storage, { ...receipt, state: ReceiptState.Waiting, link: null, undoneLines });
 }
 
-async function finishLink(storage: InvoiceStorage, receipt: InboxReceipt, started: ReceiptLink): Promise<InboxReceipt> {
-  const expenseDir = await fileLinkExpense(storage, started);
-  const link: ReceiptLink = { ...started, expenseDir };
-  const filed = await saveReceipt(storage, { ...receipt, link });
-  await attachOriginal(storage, expenseDir, receipt);
-  const line = (await findLine(storage, link)) === undefined ? null : await linkOpenLine(storage, link, ProofKind.Expense, expenseDir);
-  if (line?.proof?.ref !== expenseDir && (await removeLinkExpense(storage, filed, link, expenseDir))) {
-    return putBack(storage, filed, link);
-  }
-  return saveReceipt(storage, { ...filed, state: ReceiptState.Linked, link: { ...link, dirsBefore: [] } });
+async function recordExists(storage: InvoiceStorage, { kind, ref }: RecordRef): Promise<boolean> {
+  return (await storage.list(ref)).includes(kind === ProofKind.Bill ? BILL_JSON : EXPENSE_JSON);
 }
 
-/** Files a waiting receipt as an expense and links it to the line, in steps a later run can finish. */
-export async function startLink(storage: InvoiceStorage, receipt: InboxReceipt, line: LedgerLine, by: LinkedBy): Promise<InboxReceipt> {
+async function recordOf(storage: InvoiceStorage, receipt: InboxReceipt, { created, record }: ReceiptLink): Promise<RecordRef | null> {
+  if (created !== null) {
+    return { kind: ProofKind.Expense, ref: await fileNewExpense(storage, receipt, created, record?.ref ?? null) };
+  }
+  return record !== null && (await recordExists(storage, record)) ? record : null;
+}
+
+async function release(storage: InvoiceStorage, receipt: InboxReceipt, { created, attaches, record }: FiledLink): Promise<boolean> {
+  if (created !== null) {
+    return removeNewExpense(storage, receipt, created, record.ref);
+  }
+  if (attaches && (await recordExists(storage, record))) {
+    await detachOriginal(storage, record, receipt);
+  }
+  return true;
+}
+
+async function isProvenBy(storage: InvoiceStorage, link: FiledLink): Promise<boolean> {
+  if ((await findLine(storage, link)) === undefined) {
+    return false;
+  }
+  const { proof } = await linkOpenLine(storage, link, link.record.kind, link.record.ref);
+  return proof?.kind === link.record.kind && proof.ref === link.record.ref;
+}
+
+async function finishLink(storage: InvoiceStorage, receipt: InboxReceipt, started: ReceiptLink): Promise<InboxReceipt> {
+  const record = await recordOf(storage, receipt, started);
+  if (record === null) {
+    return putBack(storage, receipt, started);
+  }
+  const link: FiledLink = { ...started, record };
+  const filed = await saveReceipt(storage, { ...receipt, link });
+  if (link.attaches) {
+    await attachOriginal(storage, record, receipt);
+  }
+  if (!(await isProvenBy(storage, link))) {
+    await release(storage, filed, link);
+    return putBack(storage, filed, link);
+  }
+  const created = link.created === null ? null : { ...link.created, dirsBefore: [] };
+  return saveReceipt(storage, { ...filed, state: ReceiptState.Linked, link: { ...link, created } });
+}
+
+async function newExpenseFor(storage: InvoiceStorage, receipt: InboxReceipt, line: LedgerLine): Promise<NewExpense> {
   const expense = await expenseOf(storage, receipt, line);
   await checkExpenseInput(storage, expense);
-  await originalBytes(storage, receipt);
-  const link: ReceiptLink = { account: line.account, key: line.key, by, expense, expenseDir: null, dirsBefore: await filedDirs(storage, expense) };
+  return { expense, dirsBefore: await filedDirs(storage, expense) };
+}
+
+async function holdsFile(storage: InvoiceStorage, { kind, ref }: RecordRef, bytes: Uint8Array): Promise<boolean> {
+  const files = await Promise.all((await proofFiles(storage, kind, ref)).map((path) => storage.readBytes(path)));
+  return files.some((stored) => stored !== null && sameBytes(stored, bytes));
+}
+
+/** Links a receipt to the line through a record, or a new expense when null, in steps a later run can finish. */
+export async function startLink(storage: InvoiceStorage, receipt: InboxReceipt, line: LedgerLine, how: { by: LinkedBy; record: RecordRef | null }): Promise<InboxReceipt> {
+  const { by, record } = how;
+  const created = record === null ? await newExpenseFor(storage, receipt, line) : null;
+  const bytes = await originalBytes(storage, receipt);
+  const attaches = record === null || !(await holdsFile(storage, record, bytes));
+  const link: ReceiptLink = { account: line.account, key: line.key, by, record, created, attaches };
   return finishLink(storage, await saveReceipt(storage, { ...receipt, state: ReceiptState.Linking, link }), link);
 }
 
 async function finishUndo(storage: InvoiceStorage, receipt: InboxReceipt, link: ReceiptLink): Promise<InboxReceipt> {
-  if (link.expenseDir !== null && !(await removeLinkExpense(storage, receipt, link, link.expenseDir))) {
+  const { record } = link;
+  if (record !== null && !(await release(storage, receipt, { ...link, record }))) {
     await saveReceipt(storage, { ...receipt, state: ReceiptState.Linked });
-    throw new InvoiceError([{ path: EXPENSE, message: `${link.expenseDir} was changed after the link, so it is kept` }]);
+    throw new InvoiceError([{ path: RECORD, message: `${record.ref} was changed after the link, so it is kept` }]);
   }
   const others = receipt.undoneLines.filter(({ account, key }) => account !== link.account || key !== link.key);
   return putBack(storage, receipt, link, [...others, { account: link.account, key: link.key }]);
 }
 
-async function checkNotShared(storage: InvoiceStorage, link: ReceiptLink): Promise<void> {
-  const ledgers = await Promise.all((await listBankAccounts(storage)).map((account) => readLedger(storage, account)));
-  const isOther = (line: LedgerLine): boolean => line.account !== link.account || line.key !== link.key;
-  if (ledgers.flat().some((line) => line.proof?.kind === ProofKind.Expense && line.proof.ref === link.expenseDir && isOther(line))) {
-    throw new InvoiceError([{ path: EXPENSE, message: `${link.expenseDir ?? ''} also proves another bank line; remove that link first` }]);
+async function checkNotShared(storage: InvoiceStorage, { account, key, record }: ReceiptLink): Promise<void> {
+  const ledgers = await Promise.all((await listBankAccounts(storage)).map((name) => readLedger(storage, name)));
+  const isOther = (line: LedgerLine): boolean => line.account !== account || line.key !== key;
+  if (record !== null && ledgers.flat().some((line) => line.proof?.kind === record.kind && line.proof.ref === record.ref && isOther(line))) {
+    throw new InvoiceError([{ path: RECORD, message: `${record.ref} also proves another bank line; remove that link first` }]);
   }
 }
 
-/** Undoes a finished link: its expense goes, the line opens and the receipt waits; the pair is remembered. */
+/** Undoes a finished link: what it made goes, the line opens and the receipt waits; the pair is remembered. */
 export async function startUndo(storage: InvoiceStorage, receipt: InboxReceipt, link: ReceiptLink): Promise<InboxReceipt> {
-  await checkNotShared(storage, link);
-  await originalBytes(storage, receipt);
+  if (link.attaches) {
+    await checkNotShared(storage, link);
+    await originalBytes(storage, receipt);
+  }
   return finishUndo(storage, await saveReceipt(storage, { ...receipt, state: ReceiptState.Undoing }), link);
 }
 

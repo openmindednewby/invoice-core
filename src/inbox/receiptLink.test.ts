@@ -24,7 +24,7 @@ async function added(storage: InvoiceStorage, file = incoming('a.pdf')): Promise
 }
 
 async function linkedDir(storage: InvoiceStorage): Promise<string> {
-  return (await listInbox(storage)).receipts[0]?.link?.expenseDir ?? 'none';
+  return (await listInbox(storage)).receipts[0]?.link?.record?.ref ?? 'none';
 }
 
 describe('undoReceiptLink', () => {

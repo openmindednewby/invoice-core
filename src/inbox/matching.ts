@@ -2,26 +2,39 @@ import type { LineRef } from '../bank/bankLine';
 import { findLine } from '../bank/ledgerStore';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
+import type { FieldError } from '../types';
 import { attempt } from './attempt';
+import { existingCosts, readCostRecords, safeChoice } from './existingCosts';
+import type { CostRecords } from './existingCosts';
 import { LinkedBy } from './LinkedBy';
-import { openLines, takesReceipt } from './openLines';
+import { readBankLines, recordKey } from './openLines';
 import type { OpenLine } from './openLines';
-import type { InboxReceipt, MatchProblem, MatchResult } from './receipt';
+import type { InboxReceipt, LinkChoice, MatchProblem, MatchResult } from './receipt';
 import { settle, startLink, startUndo } from './receiptLink';
 import { ReceiptState } from './ReceiptState';
 import { INBOX_LOCK, listInbox, readInboxReceipt, requireState } from './receiptStore';
 import { sureMatches, suggestLines } from './suggest';
+import type { MatchInput } from './suggest';
 
 const UNFINISHED = new Set<string>([ReceiptState.Linking, ReceiptState.Undoing]);
 const NEEDS_NO_RECEIPT = 'needs no receipt, or already has a document';
+const RECORD = 'record';
 
 interface Outcome {
   receipts: InboxReceipt[];
   problems: MatchProblem[];
 }
 
-function problemOf(receiptId: string | null, errors: MatchProblem['errors']): MatchProblem[] {
+interface BankAndCosts extends CostRecords {
+  open: OpenLine[];
+}
+
+function problemOf(receiptId: string | null, errors: FieldError[]): MatchProblem[] {
   return errors.length === 0 ? [] : [{ receiptId, errors }];
+}
+
+function unreadable(broken: string[]): FieldError[] {
+  return broken.map((dir) => ({ path: RECORD, message: `cannot be read: ${dir}` }));
 }
 
 async function settleAll(storage: InvoiceStorage, receipts: InboxReceipt[]): Promise<Outcome> {
@@ -34,18 +47,28 @@ async function settleAll(storage: InvoiceStorage, receipts: InboxReceipt[]): Pro
   return outcome;
 }
 
-async function linkSure(storage: InvoiceStorage, waiting: InboxReceipt[], lines: OpenLine[]): Promise<Outcome> {
+async function readBankAndCosts(storage: InvoiceStorage, waiting: InboxReceipt[]): Promise<BankAndCosts> {
+  const { open, proven } = await readBankLines(storage, waiting);
+  return { open, ...(await readCostRecords(storage, proven)) };
+}
+
+async function linkSure(storage: InvoiceStorage, input: MatchInput): Promise<Outcome> {
   const outcome: Outcome = { receipts: [], problems: [] };
-  for (const { receipt, line } of sureMatches(waiting, lines)) {
-    const { value, errors } = await attempt(() => startLink(storage, receipt, line.line, LinkedBy.App));
+  for (const { receipt, line, record } of sureMatches(input)) {
+    const { value, errors } = await attempt(() => startLink(storage, receipt, line.line, { by: LinkedBy.App, record }));
     outcome.receipts.push(...(value?.state === ReceiptState.Linked ? [value] : []));
     outcome.problems.push(...problemOf(receipt.id, errors));
   }
   return outcome;
 }
 
-function stillOpen(lines: OpenLine[], linked: InboxReceipt[]): OpenLine[] {
-  return lines.filter(({ line }) => !linked.some(({ link }) => link?.account === line.account && link.key === line.key));
+function afterLinks({ waiting, lines, records }: MatchInput, linked: InboxReceipt[]): MatchInput {
+  const used = new Set(linked.flatMap(({ link }) => (link === null || link.record === null ? [] : [recordKey(link.record)])));
+  return {
+    waiting: waiting.filter(({ id }) => !linked.some((receipt) => receipt.id === id)),
+    lines: lines.filter(({ line }) => !linked.some(({ link }) => link?.account === line.account && link.key === line.key)),
+    records: records.map((record) => (used.has(recordKey(record.cost)) ? { ...record, cost: { ...record.cost, linked: true } } : record)),
+  };
 }
 
 /** Finishes interrupted links, links sure matches and suggests lines for the rest; call it holding INBOX_LOCK. */
@@ -54,16 +77,16 @@ export async function runMatching(storage: InvoiceStorage): Promise<MatchResult>
   const settled = await settleAll(storage, receipts);
   const finished = settled.receipts.filter(({ state }) => state === ReceiptState.Linked);
   const waiting = [...receipts, ...settled.receipts].filter(({ state }) => state === ReceiptState.Waiting);
-  const open = waiting.length === 0 ? { value: [], errors: [] } : await attempt(() => openLines(storage, waiting));
-  if (open.value === null) {
-    return { linked: finished, suggestions: [], problems: [...settled.problems, ...problemOf(null, open.errors)] };
+  if (waiting.length === 0) {
+    return { linked: finished, suggestions: [], problems: settled.problems };
   }
-  const sure = await linkSure(storage, waiting, open.value);
-  const linkedIds = new Set(sure.receipts.map(({ id }) => id));
-  return {
-    linked: [...finished, ...sure.receipts], suggestions: suggestLines(waiting.filter(({ id }) => !linkedIds.has(id)), stillOpen(open.value, sure.receipts)),
-    problems: [...settled.problems, ...sure.problems],
-  };
+  const { value, errors } = await attempt(() => readBankAndCosts(storage, waiting));
+  if (value === null) {
+    return { linked: finished, suggestions: [], problems: [...settled.problems, ...problemOf(null, errors)] };
+  }
+  const input: MatchInput = { waiting, lines: value.open, records: value.records };
+  const sure = value.broken.length === 0 ? await linkSure(storage, input) : { receipts: [], problems: problemOf(null, unreadable(value.broken)) };
+  return { linked: [...finished, ...sure.receipts], suggestions: suggestLines(afterLinks(input, sure.receipts)), problems: [...settled.problems, ...sure.problems] };
 }
 
 /** Links each waiting receipt that has one sure bank line and suggests lines for the others; safe to repeat. */
@@ -71,13 +94,33 @@ export function matchReceipts(storage: InvoiceStorage): Promise<MatchResult> {
   return storage.withLock(INBOX_LOCK, () => runMatching(storage));
 }
 
-/** Links a waiting receipt to the bank line the owner chose, the same way a sure match is linked. */
-export function linkReceipt(storage: InvoiceStorage, id: string, target: LineRef): Promise<InboxReceipt> {
+function checkedChoice(receipt: InboxReceipt, line: OpenLine, { records, broken }: CostRecords, choice: LinkChoice | undefined): LinkChoice {
+  if (choice === undefined) {
+    const existing = existingCosts(receipt, [line], records);
+    const safe = safeChoice(existing);
+    if (safe !== null && broken.length === 0) {
+      return safe;
+    }
+    const entered = existing.map(({ ref }) => ({ path: RECORD, message: `already entered as ${ref}; choose it or a new expense` }));
+    throw new InvoiceError([...(safe === null ? entered : []), ...unreadable(broken)]);
+  }
+  const { record } = choice;
+  if (record !== null && !records.some(({ cost }) => recordKey(cost) === recordKey(record))) {
+    throw new InvoiceError([{ path: RECORD, message: `no expense or bill ${record.ref}` }]);
+  }
+  return choice;
+}
+
+/** Links a waiting receipt to the owner's line; choice picks a record already entered, or a new expense when null. */
+export function linkReceipt(storage: InvoiceStorage, id: string, target: LineRef, choice?: LinkChoice): Promise<InboxReceipt> {
   return storage.withLock(INBOX_LOCK, async () => {
     const receipt = await settle(storage, await readInboxReceipt(storage, id));
     requireState(receipt, ReceiptState.Waiting);
-    const line = await findLine(storage, target);
-    const linked = line !== undefined && takesReceipt(line) ? await startLink(storage, receipt, line, LinkedBy.Owner) : receipt;
+    const found = await findLine(storage, target);
+    const { open, ...costs } = await readBankAndCosts(storage, [receipt]);
+    const line = open.find((candidate) => candidate.line.key === found?.key && candidate.line.account === found.account);
+    const linked = line === undefined ? receipt
+      : await startLink(storage, receipt, line.line, { by: LinkedBy.Owner, record: checkedChoice(receipt, line, costs, choice).record });
     if (linked.state !== ReceiptState.Linked) {
       throw new InvoiceError([{ path: 'line', message: NEEDS_NO_RECEIPT }]);
     }
