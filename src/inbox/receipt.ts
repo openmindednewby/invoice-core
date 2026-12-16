@@ -11,7 +11,10 @@ export interface ReceiptValues {
   date: string | null;
   amountCents: number | null;
   currency: string | null;
+  /** The shop the owner confirmed or a sure source gave; a guess goes in shopGuess. */
   supplier: string | null;
+  /** The shop guessed from the text, to show for confirmation; an automatic link never files it. */
+  shopGuess?: string | null;
   supplierVat: string | null;
   vatCents: number | null;
   category: string | null;
@@ -60,6 +63,17 @@ export interface ExistingCost extends RecordRef {
   currency: string;
   linked: boolean;
   sameFile: boolean;
+}
+
+export interface EnteredCost extends ExistingCost {
+  /** Whether its total or its currency is not that of the picked bank line; an account whose currency is not known counts as euro. */
+  amountDiffers: boolean;
+}
+
+export interface EnteredCosts {
+  costs: EnteredCost[];
+  /** Folders of expenses and bills that cannot be read, so may hold the cost unseen. */
+  unreadable: string[];
 }
 
 export interface InboxReceipt {

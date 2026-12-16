@@ -26,9 +26,10 @@ function valueErrors({ date, amountCents, currency, vatCents }: ReceiptValues): 
 
 /** The values to store: blank text becomes absent, and a value that cannot be true is refused, never guessed. */
 export function checkedValues(values: ReceiptValues): ReceiptValues {
-  const { date, amountCents, currency, supplier, supplierVat, vatCents, category } = values;
+  const { date, amountCents, currency, supplier, shopGuess, supplierVat, vatCents, category } = values;
   const tidy: ReceiptValues = {
     date: textOrNull(date), amountCents, currency: textOrNull(currency), supplier: textOrNull(supplier), supplierVat: textOrNull(supplierVat), vatCents, category: textOrNull(category),
+    ...(shopGuess === undefined ? {} : { shopGuess: textOrNull(shopGuess) }),
   };
   const errors = valueErrors(tidy);
   if (errors.length > 0) {

@@ -1,7 +1,8 @@
 import type { ZipEntry } from '@dloizides/utils/zip';
 
-import { ownerDebtOf, readRepayments } from '../bank/personal';
-import type { OwnerDebt, Repayment } from '../bank/personal';
+import { ownerDebtOf } from '../bank/ownerDebt';
+import type { OwnerDebt, Repayment, RepaymentHistory } from '../bank/ownerDebt';
+import { readRepayments } from '../bank/personal';
 import { csvText } from '../csvText';
 import { textCell } from '../exportCsv';
 import { centsToAmount } from '../money';
@@ -9,15 +10,21 @@ import type { InvoiceStorage } from '../storage';
 import type { PackData } from './packData';
 import { yearOf } from './packDocuments';
 
-const COLUMNS = ['row', 'date', 'account', 'description', 'amount'];
+const COLUMNS = ['row', 'date', 'account', 'description', 'amount', 'covers'];
+const SEPARATOR = ' ; ';
 
-function row(name: string, date: string, amountCents: number, account = '', description = ''): string {
-  return [name, date, textCell(account), textCell(description), centsToAmount(amountCents)].join(',');
+function row(name: string, date: string, amountCents: number, { account = '', description = '', covers = '' }: { account?: string; description?: string; covers?: string } = {}): string {
+  return [name, date, textCell(account), textCell(description), centsToAmount(amountCents), textCell(covers)].join(',');
 }
 
-function repaymentRows({ date, amountCents, line, cancelledOn }: Repayment): string[] {
-  const recorded = row('repayment', date, -amountCents, line?.account);
-  return cancelledOn === null ? [recorded] : [recorded, row('repayment-cancelled', cancelledOn, amountCents, line?.account)];
+function coversText({ covered }: RepaymentHistory): string {
+  return covered.map(({ date, shop, coveredCents }) => [date, shop, ...(coveredCents === 0 ? [] : [centsToAmount(coveredCents)])].join(' ')).join(SEPARATOR);
+}
+
+function repaymentRows(repayment: RepaymentHistory): string[] {
+  const { date, amountCents, line, cancelledOn } = repayment;
+  const recorded = row('repayment', date, -amountCents, { account: line?.account, covers: coversText(repayment) });
+  return cancelledOn === null ? [recorded] : [recorded, row('repayment-cancelled', cancelledOn, amountCents, { account: line?.account })];
 }
 
 function debtIn({ accounts }: PackData, repayments: Repayment[], isIncluded: (date: string) => boolean): OwnerDebt {
@@ -33,10 +40,11 @@ export async function personalList(storage: InvoiceStorage, data: PackData): Pro
   if (before.owedCents === 0 && during.lines.length === 0 && during.repayments.length === 0) {
     return [];
   }
+  const { history } = debtIn(data, repayments, (date) => yearOf(date) <= year);
   const rows = [
     row('owed-before', `${year}-01-01`, before.owedCents),
-    ...during.lines.map(({ date, account, description, amountCents }) => row('personal', date, -amountCents, account, description)),
-    ...during.repayments.flatMap(repaymentRows),
+    ...during.lines.map(({ date, account, description, amountCents }) => row('personal', date, -amountCents, { account, description })),
+    ...history.filter(({ date }) => yearOf(date) === year).flatMap(repaymentRows),
     row('owed-after', `${year}-12-31`, before.owedCents + during.owedCents),
   ];
   return [{ path: `owner-owes-${year}.csv`, bytes: new TextEncoder().encode(csvText(COLUMNS, rows)) }];

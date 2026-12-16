@@ -117,8 +117,10 @@ export { listBankAccounts, readLedger } from './bank/ledgerStore';
 export { LineKind } from './bank/LineKind';
 export { deletePayeeRule, readPayeeRules, upsertPayeeRule } from './bank/payeeRules';
 export type { PayeeRule } from './bank/payeeRules';
-export { cancelRepayment, markPersonal, ownerDebtOf, PERSONAL_JSON, readOwnerDebt, recordRepayment, recordRepaymentLine, undoPersonal } from './bank/personal';
-export type { OwnerDebt, Repayment } from './bank/personal';
+export { cancelRepayment, markPersonal, PERSONAL_JSON, readOwnerDebt, recordRepayment, recordRepaymentLine, undoPersonal } from './bank/personal';
+export type { RepaymentOptions } from './bank/personal';
+export { ownerDebtOf } from './bank/ownerDebt';
+export type { CoveredLine, OwnerDebt, PersonalLine, PersonalPurchase, Repayment, RepaymentHistory } from './bank/ownerDebt';
 export { linkProof, missingProof, needsProof, proofFiles, proofMissing, unlinkProof } from './bank/proof';
 export { ProofKind } from './bank/ProofKind';
 export { readXlsxRows } from './bank/xlsxRows';
@@ -133,9 +135,9 @@ export type { DateRange, StatementCoverage } from './yearPack/packBank';
 export { addDownloadMail, addInboxFiles, closeDownload, removeInboxReceipt, saveReceiptValues } from './inbox/inbox';
 export type { InboxOptions } from './inbox/inbox';
 export { LinkedBy } from './inbox/LinkedBy';
-export { linkReceipt, matchReceipts, undoReceiptLink } from './inbox/matching';
+export { enteredCosts, linkReceipt, matchReceipts, undoReceiptLink } from './inbox/matching';
 export type {
-  AddedFiles, AddedReceipt, ExistingCost, InboxList, InboxReceipt, IncomingFile, LineSuggestion, LinkChoice, MatchProblem, MatchResult, NewExpense, ReceiptLink, ReceiptMail, ReceiptSource,
+  AddedFiles, AddedReceipt, EnteredCost, EnteredCosts, ExistingCost, InboxList, InboxReceipt, IncomingFile, LineSuggestion, LinkChoice, MatchProblem, MatchResult, NewExpense, ReceiptLink, ReceiptMail, ReceiptSource,
   ReceiptSuggestions, ReceiptValues, RecordRef,
 } from './inbox/receipt';
 export { ReceiptRoute } from './inbox/ReceiptRoute';
