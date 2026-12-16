@@ -18,12 +18,15 @@ import type { InvoiceStorage } from '../storage';
 import type { InvoiceRecord } from '../types';
 import { isRealDate } from '../validate';
 import type { FileCopy } from '../zipFiles';
+import { GapTargetKind } from './GapTargetKind';
+import type { DocumentTarget } from './previewTypes';
 
 const MONTH_LENGTH = 7;
 const YEAR_LENGTH = 4;
 
 export interface PackDocument {
   key: string;
+  open: DocumentTarget;
   kind: InvoiceKind | ProofKind;
   number: string;
   party: string;
@@ -76,7 +79,7 @@ async function withPayment(storage: InvoiceStorage, record: InvoiceRecord): Prom
 function ofInvoice({ record, paidOn }: PaidRecord): PackDocument {
   const { number, kind, client, request } = record;
   return {
-    key: documentKey(ProofKind.Invoice, number), kind, number, party: client.name, category: null, date: request.date, currency: INVOICE_CURRENCY,
+    key: documentKey(ProofKind.Invoice, number), open: { kind: GapTargetKind.Invoice, ref: number }, kind, number, party: client.name, category: null, date: request.date, currency: INVOICE_CURRENCY,
     ...signedTotals(record), reclaimableVatCents: null, notSubjectToVatCents: null, paidOn, files: [{ from: pdfPath(number), to: `${monthOf(request.date)}/sales/${number}.pdf` }],
   };
 }
@@ -87,7 +90,7 @@ function ofBill(bill: Bill): PackDocument {
     ? { netCents: null, vatCents: null, reclaimableVatCents: null, notSubjectToVatCents: null }
     : { netCents: bill.netCents, vatCents: bill.vatCents, reclaimableVatCents: billReclaimable(bill), notSubjectToVatCents: bill.notSubjectToVatCents };
   return {
-    key: documentKey(ProofKind.Bill, dir), kind: ProofKind.Bill, number, party: supplier, category: null, date: issueDate, currency, ...split, totalCents, paidOn: bill.paidOn,
+    key: documentKey(ProofKind.Bill, dir), open: { kind: GapTargetKind.Bill, ref: dir }, kind: ProofKind.Bill, number, party: supplier, category: null, date: issueDate, currency, ...split, totalCents, paidOn: bill.paidOn,
     files: purchaseFiles(dir, issueDate, [BILL_PDF, ...bill.proofFiles.map((name) => `${PROOF_DIR}/${name}`)]),
   };
 }
@@ -95,7 +98,7 @@ function ofBill(bill: Bill): PackDocument {
 function ofExpense(expense: Expense): PackDocument {
   const { dir, supplier, category, date, currency, netCents, totalCents } = expense;
   return {
-    key: documentKey(ProofKind.Expense, dir), kind: ProofKind.Expense, number: folderName(dir), party: supplier, category, date, currency, netCents,
+    key: documentKey(ProofKind.Expense, dir), open: { kind: GapTargetKind.Expense, ref: dir }, kind: ProofKind.Expense, number: folderName(dir), party: supplier, category, date, currency, netCents,
     vatCents: expense.vatRate === null && expense.vatCents === 0 ? null : expense.vatCents, reclaimableVatCents: expenseReclaimable(expense), notSubjectToVatCents: 0, totalCents, paidOn: null,
     files: purchaseFiles(dir, date, expense.receiptFiles.map((name) => `${RECEIPT_DIR}/${name}`)),
   };

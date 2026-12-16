@@ -4,14 +4,22 @@ import type { XlsxCell } from '../xlsxWrite';
 import type { PackData, PackLine } from './packData';
 import { yearOf } from './packDocuments';
 import type { PackDocument } from './packDocuments';
+import type { RecordGap } from './packGaps';
+import { isPaidUnseen } from './packPreview';
+import type { YearPackGap } from './previewTypes';
 
 const COLUMNS = [
   'row', 'bank_date', 'account', 'description', 'kind', 'category', 'amount_in_account_currency', 'document', 'document_date', 'party', 'net', 'vat', 'reclaimable_vat',
-  'not_subject_to_vat', 'total', 'document_currency', 'payment_date', 'files', 'note',
+  'not_subject_to_vat', 'total', 'document_currency', 'payment_date', 'files', 'note', 'gap',
 ] as const;
 const SEPARATOR = ' ; ';
 
 type SummaryRow = Partial<Record<(typeof COLUMNS)[number], XlsxCell>>;
+
+export interface PackGaps {
+  ofRecords: RecordGap[];
+  ofFiles: YearPackGap[];
+}
 
 export interface NamedFile {
   account: string;
@@ -64,12 +72,15 @@ function lineRow(packLine: PackLine, year: string, firstLineOf: Map<PackDocument
 
 function documentRow(document: PackDocument, data: PackData, names: Map<string, string>): SummaryRow {
   const payments = data.linesOfOtherYears.filter(({ documents }) => documents.includes(document)).map(({ line }) => line.date);
-  const unseen = payments.length === 0 && document.paidOn !== null;
   return {
     row: 'document', kind: document.kind, category: document.category === null ? null : (names.get(document.category) ?? document.category),
     document: document.number, ...documentCells([document]), ...amountCells([document]), payment_date: list(payments), files: list(document.files.map(({ to }) => to)),
-    note: unseen ? `marked paid on ${document.paidOn ?? ''}, not seen in the bank` : null,
+    note: isPaidUnseen(document, data) ? `marked paid on ${document.paidOn ?? ''}, not seen in the bank` : null,
   };
+}
+
+function gapCell(gaps: RecordGap[], subjects: Array<PackLine | PackDocument>): SummaryRow {
+  return { gap: list(gaps.filter(({ subject }) => subjects.includes(subject)).map(({ reason }) => reason)) };
 }
 
 function statementRows({ coverage }: PackData): SummaryRow[] {
@@ -79,14 +90,16 @@ function statementRows({ coverage }: PackData): SummaryRow[] {
   ];
 }
 
-/** The accountant's xlsx: bank lines, documents no line of the year pays, missing files and statement dates. */
-export function summaryXlsx(data: PackData, categories: ExpenseCategory[], missingFiles: string[], undated: NamedFile[]): Uint8Array {
+/** The accountant's xlsx: bank lines, documents no line of the year pays, missing files and statement dates; the gap column names each gap once. */
+export function summaryXlsx(data: PackData, categories: ExpenseCategory[], { ofRecords, ofFiles }: PackGaps, undated: NamedFile[]): Uint8Array {
   const names = new Map(categories.map(({ id, name }) => [id, name]));
   const firstLineOf = firstLines(data.lines);
   const rows: SummaryRow[] = [
-    ...data.lines.map((line) => lineRow(line, data.year, firstLineOf, names)),
-    ...data.documents.filter((document) => !firstLineOf.has(document)).map((document) => documentRow(document, data, names)),
-    ...missingFiles.map((path) => ({ row: 'missing-file', files: path })),
+    ...data.lines.map((line) => ({
+      ...lineRow(line, data.year, firstLineOf, names), ...gapCell(ofRecords, [line, ...line.documents.filter((document) => firstLineOf.get(document) === line)]),
+    })),
+    ...data.documents.filter((document) => !firstLineOf.has(document)).map((document) => ({ ...documentRow(document, data, names), ...gapCell(ofRecords, [document]) })),
+    ...ofFiles.map(({ path, reason }) => ({ row: 'missing-file', files: path, gap: reason })),
     ...undated.map(({ account, path }) => ({ row: 'undated-statement', account, files: path, note: 'the dates of this statement could not be read' })),
     ...statementRows(data),
   ];

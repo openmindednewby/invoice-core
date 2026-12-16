@@ -10,25 +10,23 @@ import { textCell } from '../exportCsv';
 import { centsToAmount } from '../money';
 import type { InvoiceStorage } from '../storage';
 import { copyFiles } from '../zipFiles';
-import type { CopiedFiles, FileCopy } from '../zipFiles';
+import type { FileCopy } from '../zipFiles';
 import { coversMonth } from './packBank';
-import type { PackAccount, StatementCoverage } from './packBank';
+import type { PackAccount } from './packBank';
 import { loadPackData } from './packData';
 import type { PackData, PackLine } from './packData';
 import { monthOf } from './packDocuments';
-import { gapsOf } from './packGaps';
-import type { PackGap } from './packGaps';
+import { documentFileGap, gapsOfMonth, lineFileGap, recordGapsOf, statementGap, undatedStatementGap, unreadableGaps, withoutRepeats } from './packGaps';
 import { personalList } from './packPersonal';
+import { previewOf } from './packPreview';
 import { summaryXlsx } from './packSummary';
+import type { YearPackGap, YearPackPreview } from './previewTypes';
 
 const MISSING_COLUMNS = ['problem', 'date', 'account', 'description', 'amount', 'currency', 'file'];
+const MISSING_CSV = 'missing.csv';
+const ACCOUNT_CURRENCY = 'account currency';
+const SEPARATOR = ' ; ';
 const UNDATED_DIR = 'undated-statements';
-
-export interface YearPackPreview {
-  gapCount: number;
-  missingFiles: string[];
-  coverage: StatementCoverage[];
-}
 
 export interface YearPackZip {
   fileName: string;
@@ -40,17 +38,32 @@ export interface YearPackZip {
 interface PackContent {
   data: PackData;
   entries: ZipEntry[];
-  gapCount: number;
+  gaps: YearPackGap[];
   missingFiles: string[];
+}
+
+interface MonthFolder {
+  month: string;
+  entries: ZipEntry[];
+  fileGaps: YearPackGap[];
+}
+
+interface CheckedFile {
+  copy: FileCopy;
+  gap: YearPackGap;
 }
 
 function bankFolder(month: string, accountFolder: string): string {
   return `${month}/bank/${accountFolder}`;
 }
 
-function statementCopies(account: PackAccount, month: string): FileCopy[] {
-  return account.statements.filter((statement) => coversMonth(statement, month))
-    .map(({ path }) => ({ from: path, to: `${bankFolder(month, account.folder)}/${folderName(path)}` }));
+function filesOfMonth({ documents, accounts }: PackData, month: string): CheckedFile[] {
+  const ofDocuments = documents.filter(({ date }) => monthOf(date) === month)
+    .flatMap((document) => document.files.map((copy) => ({ copy, gap: documentFileGap(copy.from, document) })));
+  const ofStatements = accounts.flatMap((account) => account.statements.filter((statement) => coversMonth(statement, month)).map((statement) => ({
+    copy: { from: statement.path, to: `${bankFolder(month, account.folder)}/${folderName(statement.path)}` }, gap: statementGap(statement, account, month),
+  })));
+  return [...ofDocuments, ...ofStatements];
 }
 
 function bankCsv({ folder }: PackAccount, month: string, lines: PackLine[], categories: ExpenseCategory[]): ZipEntry[] {
@@ -60,25 +73,26 @@ function bankCsv({ folder }: PackAccount, month: string, lines: PackLine[], cate
   return inPack.length === 0 ? [] : [{ path: `${bankFolder(month, folder)}/${fileName}`, bytes: new TextEncoder().encode(csv) }];
 }
 
-function gapRow({ reason, date, account, description, amountCents, currency, file }: PackGap): string {
-  return [reason, date, textCell(account), textCell(description), centsToAmount(amountCents), textCell(currency), textCell(file)].join(',');
+function gapRow({ reason, date, account, name, amountCents, currency, path, unknownInvoices }: YearPackGap): string {
+  const amount = amountCents === null ? ['', ''] : [centsToAmount(amountCents), textCell(currency ?? ACCOUNT_CURRENCY)];
+  return [reason, date ?? '', textCell(account ?? ''), textCell(name), ...amount, textCell(path ?? unknownInvoices.join(SEPARATOR))].join(',');
 }
 
-function missingCsv(month: string, gaps: PackGap[], missing: string[]): ZipEntry[] {
-  const rows = [...gaps.map(gapRow), ...missing.map((path) => ['missing-file', '', '', '', '', '', textCell(path)].join(','))];
-  return rows.length === 0 ? [] : [{ path: `${month}/missing.csv`, bytes: new TextEncoder().encode(csvText(MISSING_COLUMNS, rows)) }];
+function missingCsv(path: string, gaps: YearPackGap[]): ZipEntry[] {
+  return gaps.length === 0 ? [] : [{ path, bytes: new TextEncoder().encode(csvText(MISSING_COLUMNS, gaps.map(gapRow))) }];
 }
 
-async function monthFolder(storage: InvoiceStorage, data: PackData, month: string, categories: ExpenseCategory[]): Promise<CopiedFiles> {
+async function monthFolder(storage: InvoiceStorage, data: PackData, month: string, categories: ExpenseCategory[]): Promise<MonthFolder> {
   const lines = data.lines.filter(({ line }) => monthOf(line.date) === month);
-  const copied = await copyFiles(storage, [
-    ...data.documents.filter(({ date }) => monthOf(date) === month).flatMap(({ files }) => files),
-    ...data.accounts.flatMap((account) => statementCopies(account, month)),
-  ]);
-  const checked = await copyFiles(storage, lines.flatMap(({ filesToCheck }) => filesToCheck).map((path) => ({ from: path, to: path })));
-  const missing = [...new Set([...copied.missing, ...checked.missing])];
-  const gaps = gapsOf(data).filter(({ date }) => monthOf(date) === month);
-  return { entries: [...copied.entries, ...data.accounts.flatMap((account) => bankCsv(account, month, lines, categories)), ...missingCsv(month, gaps, missing)], missing };
+  const files = filesOfMonth(data, month);
+  const linked = lines.flatMap((line) => line.filesToCheck.map((path): CheckedFile => ({ copy: { from: path, to: path }, gap: lineFileGap(path, line) })));
+  const copied = await copyFiles(storage, files.map(({ copy }) => copy));
+  const checked = await copyFiles(storage, linked.map(({ copy }) => copy));
+  const missing = new Set([...copied.missing, ...checked.missing]);
+  return {
+    month, entries: [...copied.entries, ...data.accounts.flatMap((account) => bankCsv(account, month, lines, categories))],
+    fileGaps: [...files, ...linked].filter(({ copy }) => missing.has(copy.from)).map(({ gap }) => gap),
+  };
 }
 
 function undatedCopies(accounts: PackAccount[]): Array<FileCopy & { account: string }> {
@@ -88,24 +102,33 @@ function undatedCopies(accounts: PackAccount[]): Array<FileCopy & { account: str
 async function packContent(storage: InvoiceStorage, year: string, today: string): Promise<PackContent> {
   const data = await loadPackData(storage, year, today);
   const categories = await readCategories(storage);
-  const months = await Promise.all(data.months.map((month) => monthFolder(storage, data, month, categories)));
+  const folders = await Promise.all(data.months.map((month) => monthFolder(storage, data, month, categories)));
   const undatedFiles = undatedCopies(data.accounts);
   const undated = await copyFiles(storage, undatedFiles);
-  const missingFiles = [...new Set([...months.flatMap(({ missing }) => missing), ...undated.missing, ...data.unreadable])];
-  const summary = { path: `summary-${year}.xlsx`, bytes: summaryXlsx(data, categories, missingFiles, undatedFiles.map(({ account, to }) => ({ account, path: to }))) };
+  const undatedGaps = undatedFiles.filter(({ from }) => undated.missing.includes(from)).map(({ from, account }) => undatedStatementGap(from, account));
+  const ofRecords = recordGapsOf(data);
+  const ofFiles = withoutRepeats([...folders.flatMap(({ fileGaps }) => fileGaps), ...undatedGaps, ...unreadableGaps(data)]);
+  const all = [...ofRecords.map(({ subject: _subject, ...gap }): YearPackGap => gap), ...ofFiles];
+  const months = folders.map(({ month, entries }) => ({ month, entries, gaps: gapsOfMonth(all, month) }));
+  const inNoMonth = all.filter(({ date }) => date === null);
+  const summary = { path: `summary-${year}.xlsx`, bytes: summaryXlsx(data, categories, { ofRecords, ofFiles }, undatedFiles.map(({ account, to }) => ({ account, path: to }))) };
   return {
-    data, entries: [summary, ...(await personalList(storage, data)), ...months.flatMap(({ entries }) => entries), ...undated.entries], gapCount: gapsOf(data).length + missingFiles.length, missingFiles,
+    data, gaps: [...months.flatMap(({ gaps }) => gaps), ...inNoMonth], missingFiles: ofFiles.flatMap(({ path }) => path ?? []),
+    entries: [
+      summary, ...(await personalList(storage, data)), ...months.flatMap(({ month, entries, gaps }) => [...entries, ...missingCsv(`${month}/${MISSING_CSV}`, gaps)]),
+      ...undated.entries, ...missingCsv(MISSING_CSV, inNoMonth),
+    ],
   };
 }
 
-/** What the screen shows before saving: the gaps the pack will name, the missing files and the covered dates. */
+/** What the screen shows before saving: the year, its twelve months and the gaps the pack will name. */
 export async function yearPackPreview(storage: InvoiceStorage, year: string, today: string): Promise<YearPackPreview> {
-  const { data, gapCount, missingFiles } = await packContent(storage, year, today);
-  return { gapCount, missingFiles, coverage: data.coverage };
+  const { data, gaps, missingFiles } = await packContent(storage, year, today);
+  return previewOf(data, gaps, missingFiles, today);
 }
 
 /** One year's documents, bank lines and statements as a zip with a folder per month and a summary. */
 export async function exportYearPack(storage: InvoiceStorage, year: string, today: string): Promise<YearPackZip> {
-  const { entries, gapCount, missingFiles } = await packContent(storage, year, today);
-  return { fileName: `year-pack-${year}.zip`, bytes: createZip(entries), gapCount, missingFiles };
+  const { entries, gaps, missingFiles } = await packContent(storage, year, today);
+  return { fileName: `year-pack-${year}.zip`, bytes: createZip(entries), gapCount: gaps.length, missingFiles };
 }

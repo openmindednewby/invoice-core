@@ -4,8 +4,10 @@ import { listBankAccounts, readLedger } from '../bank/ledgerStore';
 import { readStatementImports } from '../bank/statementImports';
 import { isOsFile } from '../folder';
 import { addDays } from '../period';
+import { addMonthsToPeriod } from '../recurring/recurringPeriod';
 import type { InvoiceStorage } from '../storage';
 import { isRealDate } from '../validate';
+import { MonthCoverage } from './MonthCoverage';
 import { monthOf } from './packDocuments';
 
 const MONTHS_IN_YEAR = 12;
@@ -86,9 +88,14 @@ export function coversMonth({ period, lineMonths }: PackStatement, month: string
   return (monthOf(period.from) <= month && month <= monthOf(period.to)) || lineMonths.includes(month);
 }
 
+/** The twelve YYYY-MM months of a year. */
+export function monthsOfYear(year: string): string[] {
+  return Array.from({ length: MONTHS_IN_YEAR }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`);
+}
+
 /** The months of statements that cover none of the months already in the pack. */
 export function quietMonths(accounts: readonly PackAccount[], months: string[], year: string): string[] {
-  const ofYear = Array.from({ length: MONTHS_IN_YEAR }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`);
+  const ofYear = monthsOfYear(year);
   return accounts.flatMap(({ statements }) => statements).filter((statement) => !months.some((month) => coversMonth(statement, month)))
     .flatMap((statement) => ofYear.filter((month) => coversMonth(statement, month)));
 }
@@ -123,4 +130,28 @@ export function coverageOf(accounts: readonly PackAccount[], year: string, today
     const uncovered = firstLine === undefined ? [] : holesIn(ranges, later(firstLine, firstDay), earlier(today, lastDay));
     return { account, ranges, uncovered, lastLineDate: lines[lines.length - 1]?.date ?? null };
   });
+}
+
+function hasStartedBy({ lines, statements }: PackAccount, day: string): boolean {
+  return [...lines.map(({ date }) => date), ...statements.map(({ period }) => period.from)].some((date) => date <= day);
+}
+
+function coverageBetween(ranges: DateRange[], first: string, last: string): MonthCoverage {
+  const covered = within(ranges, first, last);
+  if (covered.length === 0) {
+    return MonthCoverage.None;
+  }
+  return holesIn(covered, first, last).length === 0 ? MonthCoverage.Full : MonthCoverage.Partly;
+}
+
+/** Whether statements cover every day of a month up to today, for every account that had started by then. */
+export function monthCoverage(accounts: readonly PackAccount[], coverage: readonly StatementCoverage[], month: string, today: string): MonthCoverage {
+  const first = `${month}-01`;
+  if (first > today) {
+    return MonthCoverage.NotYet;
+  }
+  const last = earlier(addDays(`${addMonthsToPeriod(month, 1)}-01`, -1), today);
+  const found = new Set(accounts.flatMap((account, index) => (hasStartedBy(account, last) ? [coverageBetween(coverage[index]?.ranges ?? [], first, last)] : [])));
+  const [only = MonthCoverage.None] = found;
+  return found.size > 1 ? MonthCoverage.Partly : only;
 }
