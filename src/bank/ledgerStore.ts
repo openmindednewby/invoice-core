@@ -3,7 +3,7 @@ import { readIssued } from '../issue';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
 import { withoutDates } from './autoClass';
-import type { LedgerLine } from './bankLine';
+import type { LedgerLine, LineRef } from './bankLine';
 import { BANK_DIR, bankLock, ledgerPath, STATEMENTS } from './bankPaths';
 import { ClassSource } from './ClassSource';
 
@@ -41,6 +41,11 @@ export async function listBankAccounts(storage: InvoiceStorage): Promise<string[
   const names = (await storage.list(BANK_DIR)).filter((name) => name !== STATEMENTS && !name.includes('.') && !isOsFile(name));
   const withLedger = await Promise.all(names.map(async (name) => ((await storage.readText(ledgerPath(name))) === null ? null : name)));
   return withLedger.filter((name): name is string => name !== null);
+}
+
+/** One stored line; undefined when the account has no line with the key. */
+export async function findLine(storage: InvoiceStorage, { account, key }: LineRef): Promise<LedgerLine | undefined> {
+  return (await readLedger(storage, account)).find((line) => line.key === key);
 }
 
 /** Changes one line under the account lock; throws InvoiceError when no line has the key. */

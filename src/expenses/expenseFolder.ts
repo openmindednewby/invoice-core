@@ -55,7 +55,8 @@ export function detailErrors(details: ExpenseDetails, categoryIds: string[]): Fi
   ];
 }
 
-async function checkInput(storage: InvoiceStorage, input: ExpenseInput): Promise<void> {
+/** Refuses an expense whose date, supplier, category, VAT rate or total cannot be filed. */
+export async function checkExpenseInput(storage: InvoiceStorage, input: ExpenseInput): Promise<void> {
   const ids = (await readCategories(storage)).map((category) => category.id);
   const errors = [
     ...(isRealDate(input.date) ? [] : [{ path: 'date', message: 'must be a real date as YYYY-MM-DD' }]),
@@ -80,10 +81,15 @@ async function writeFresh(storage: InvoiceStorage, base: string, json: string): 
   }
 }
 
+/** An expense as first filed: no receipt yet and not paid back. */
+export function newExpense(input: ExpenseInput, dir: string, recurringId: string | null): Expense {
+  return { ...input, dir, receiptFiles: [], paidBackOn: null, recurringId };
+}
+
 /** Files an expense with no receipt yet; recurringId is null for one added by hand. */
 export async function fileExpense(storage: InvoiceStorage, input: ExpenseInput, recurringId: string | null): Promise<Expense> {
-  await checkInput(storage, input);
-  const draft: Expense = { ...input, dir: '', receiptFiles: [], paidBackOn: null, recurringId };
+  await checkExpenseInput(storage, input);
+  const draft = newExpense(input, '', recurringId);
   const dir = await writeFresh(storage, expenseDir(input.supplier, input.date), toJson(expenseToJson(draft)));
   return { ...draft, dir };
 }

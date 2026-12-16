@@ -18,6 +18,7 @@ import type { PackData, PackLine } from './packData';
 import { monthOf } from './packDocuments';
 import { gapsOf } from './packGaps';
 import type { PackGap } from './packGaps';
+import { personalList } from './packPersonal';
 import { summaryXlsx } from './packSummary';
 
 const MISSING_COLUMNS = ['problem', 'date', 'account', 'description', 'amount', 'currency', 'file'];
@@ -93,7 +94,7 @@ async function packContent(storage: InvoiceStorage, year: string, today: string)
   const missingFiles = [...new Set([...months.flatMap(({ missing }) => missing), ...undated.missing, ...data.unreadable])];
   const summary = { path: `summary-${year}.xlsx`, bytes: summaryXlsx(data, categories, missingFiles, undatedFiles.map(({ account, to }) => ({ account, path: to }))) };
   return {
-    data, entries: [summary, ...months.flatMap(({ entries }) => entries), ...undated.entries], gapCount: gapsOf(data).length + missingFiles.length, missingFiles,
+    data, entries: [summary, ...(await personalList(storage, data)), ...months.flatMap(({ entries }) => entries), ...undated.entries], gapCount: gapsOf(data).length + missingFiles.length, missingFiles,
   };
 }
 

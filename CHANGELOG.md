@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Receipt inbox and matching (INV-YEARPACK-1 "Receipt inbox and matching"), no new dependency:
+  - `addInboxFiles(storage, files, options)` keeps each PDF, PNG or JPG unchanged in `inbox/<id>/` with its source, time and read values (each may be null), never twice by bytes or by mail id plus part id, then matches. `addDownloadMail` / `closeDownload` list a supplier mail that has no file. `saveReceiptValues`, `removeInboxReceipt`, `listInbox`, `readInboxReceipt`.
+  - `matchReceipts(storage)` files a receipt as an expense and links it when one open purchase has the same cents, a date within 5 days and a known currency, and no other waiting receipt fits that line. The rest get up to five `suggestions`, each with a `SuggestionReason`. `undoReceiptLink` undoes and remembers the pair, and refuses when the expense it made changed.
+  - A cost already entered is never filed again by itself: the same file on an expense or bill links that record, and an unlinked record of the same amount, issued or paid up to 60 days before or 5 days after, is returned in `existing`. `linkReceipt(storage, id, line, choice)` takes `{ record }` for that record or `{ record: null }` for a new expense, and refuses without a choice when one exists.
+  - A receipt whose bank line the owner unlinked, or linked to something else, reads as waiting; its expense stays.
+  - A run stopped halfway is finished by the next `matchReceipts`.
+- `importStatement` runs the matching after the import and returns it in `matching`; a failure there is in `matching.problems` and the import stands.
+- What the owner owes the company: `markPersonal`, `undoPersonal`, `recordRepayment`, `recordRepaymentLine`, `cancelRepayment` and `readOwnerDebt`, stored in `bank/personal.json`. The year pack gains `owner-owes-<year>.csv` when there is anything to list; its other files and counts stay the same.
 - Year pack for the accountant (INV-YEARPACK-1 "Year pack for the accountant"), no new dependency:
   - `exportYearPack(storage, year, today)` returns `year-pack-<year>.zip`: one folder per month with `sales/`, `purchases/` and `bank/<account>/`, a `missing.csv` where a month has gaps or missing files, and `summary-<year>.xlsx`. Documents go in the month of their own date; the payment date is the date of the linked bank line. Each document's amounts appear once; a document of another year is marked with its year. Also returns `gapCount` and `missingFiles`.
   - A gap is a line to review, a line with no document or with an invoice number that was never issued, an expense with no receipt, or a missing file. A document marked paid that no bank line shows gets a note. A statement of a quiet month is in the zip too.
