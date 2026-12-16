@@ -7,7 +7,7 @@ import { PROOF_DIR } from '../bills/billProof';
 import type { Expense } from '../expenses/expenseFile';
 import { listExpenses } from '../expenses/expenseFolder';
 import { billReclaimable, expenseReclaimable } from '../expenses/expenseExport';
-import { EXPENSE_JSON, RECEIPT_DIR } from '../expenses/expensePaths';
+import { EXPENSE_JSON, EXPENSES_DIR, RECEIPT_DIR } from '../expenses/expensePaths';
 import { INVOICE_CURRENCY, signedTotals } from '../exportCsv';
 import { pdfPath } from '../folder';
 import type { InvoiceKind } from '../InvoiceKind';
@@ -23,6 +23,7 @@ import type { DocumentTarget } from './previewTypes';
 
 const MONTH_LENGTH = 7;
 const YEAR_LENGTH = 4;
+const DATE_LENGTH = 10;
 
 export interface PackDocument {
   key: string;
@@ -55,6 +56,13 @@ export function monthOf(date: string): string {
 /** The YYYY year of a YYYY-MM-DD date. */
 export function yearOf(date: string): string {
   return date.slice(0, YEAR_LENGTH);
+}
+
+/** The date an expense folder of the year is named after, for a record that cannot be read; null when it names none. */
+export function expenseFolderDate(path: string, year: string): string | null {
+  const start = `${EXPENSES_DIR}/${year}/`;
+  const date = path.startsWith(start) ? path.slice(start.length, start.length + DATE_LENGTH) : '';
+  return isRealDate(date) && yearOf(date) === year ? date : null;
 }
 
 /** The key a bank line's link and a document share. */

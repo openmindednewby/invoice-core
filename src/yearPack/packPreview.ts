@@ -2,7 +2,7 @@ import { totalsByCategory, totalsByKind } from '../audit/auditTotals';
 import { needsProof, proofMissing } from '../bank/proof';
 import { GapTargetKind } from './GapTargetKind';
 import { monthCoverage, monthsOfYear } from './packBank';
-import type { PackData } from './packData';
+import type { PackData, PackLine } from './packData';
 import { monthOf } from './packDocuments';
 import type { PackDocument } from './packDocuments';
 import { countByReason, gapsOfMonth } from './packGaps';
@@ -20,14 +20,19 @@ function paidNotInBank(data: PackData): PaidNotInBank[] {
   });
 }
 
+function isProven({ line, documents }: PackLine, gaps: YearPackGap[]): boolean {
+  const isGone = (file: string): boolean => gaps.some(({ path }) => path === file);
+  return !proofMissing(line) && !documents.some(({ files }) => files.some(({ from }) => isGone(from)));
+}
+
 function previewMonth(data: PackData, gaps: YearPackGap[], month: string, today: string): YearPackMonth {
   const documents = data.documents.filter(({ date }) => monthOf(date) === month);
-  const lines = data.lines.map(({ line }) => line).filter(({ date }) => monthOf(date) === month);
+  const lines = data.lines.filter(({ line }) => monthOf(line.date) === month);
   const salesCount = documents.filter(({ open }) => open.kind === GapTargetKind.Invoice).length;
-  const needed = lines.filter(needsProof);
+  const needed = lines.filter(({ line }) => needsProof(line));
   return {
     month, salesCount, purchasesCount: documents.length - salesCount, lineCount: lines.length,
-    proofNeededCount: needed.length, provenCount: needed.filter((line) => !proofMissing(line)).length,
+    proofNeededCount: needed.length, provenCount: needed.filter((line) => isProven(line, gaps)).length,
     coverage: monthCoverage(data.accounts, data.coverage, month, today), gaps: gapsOfMonth(gaps, month),
   };
 }

@@ -7,7 +7,7 @@ import { GapReason } from './GapReason';
 import { GapTargetKind } from './GapTargetKind';
 import type { PackAccount, PackStatement } from './packBank';
 import type { PackData, PackLine } from './packData';
-import { monthOf } from './packDocuments';
+import { expenseFolderDate, monthOf } from './packDocuments';
 import type { PackDocument } from './packDocuments';
 import type { GapCount, YearPackGap } from './previewTypes';
 
@@ -84,11 +84,11 @@ export function undatedStatementGap(path: string, account: string): YearPackGap 
   return pathGap(GapReason.MissingFile, path, ofPath(path, null, account));
 }
 
-/** The gaps of records that cannot be read; only a broken payment status still tells its invoice and date. */
-export function unreadableGaps({ unreadable, documents }: PackData): YearPackGap[] {
+/** The gaps of records that cannot be read; a broken payment status still tells its invoice, and an expense folder its date. */
+export function unreadableGaps({ unreadable, documents, year }: PackData): YearPackGap[] {
   return unreadable.map((path) => {
     const invoice = documents.find(({ open }) => open.kind === GapTargetKind.Invoice && statusPath(open.ref) === path);
-    return pathGap(GapReason.UnreadableRecord, path, invoice === undefined ? ofPath(path.slice(0, path.lastIndexOf('/'))) : ofDocument(invoice));
+    return pathGap(GapReason.UnreadableRecord, path, invoice === undefined ? ofPath(path.slice(0, path.lastIndexOf('/')), expenseFolderDate(path, year)) : ofDocument(invoice));
   });
 }
 

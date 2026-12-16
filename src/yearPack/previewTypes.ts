@@ -53,6 +53,7 @@ export interface YearPackMonth {
   purchasesCount: number;
   lineCount: number;
   proofNeededCount: number;
+  /** Lines that need proof and have it, with every file of their documents in the folder. */
   provenCount: number;
   coverage: MonthCoverage;
   gaps: YearPackGap[];

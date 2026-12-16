@@ -57,6 +57,30 @@ describe('yearPackPreview gaps', () => {
   });
 });
 
+describe('yearPackPreview with an expense record that cannot be read', () => {
+  it('AC-08 with the date in its folder name and nothing else that month, puts the gap in that month on screen and in the zip', async () => {
+    const storage = await yearStorage();
+    const path = 'expenses/2026/2026-07-03-kiosk/expense.json';
+    await storage.writeNew(path, '{broken');
+
+    const { months, gapCount } = await preview(storage);
+
+    const { text, names } = await openPack(storage);
+    const july = months.find(({ month }) => month === '2026-07')?.gaps.map(({ reason, date, name }) => [reason, date, name]);
+    expect({ july, gapCount, inCsv: names.includes('2026-07/missing.csv') && text('2026-07/missing.csv').includes(path) })
+      .toEqual({ july: [[GapReason.UnreadableRecord, '2026-07-03', '2026-07-03-kiosk']], gapCount: 2, inCsv: true });
+  });
+
+  it.each([['no date', 'kiosk'], ['an impossible date', '2026-02-31-kiosk'], ['a date of another year', '2025-12-30-kiosk']])('AC-08 with %s in its folder name, keeps the gap with no date', async (_case, folder) => {
+    const storage = await yearStorage();
+    await storage.writeNew(`expenses/2026/${folder}/expense.json`, '{broken');
+
+    const { gaps } = await preview(storage);
+
+    expect(gaps.map(({ reason, date }) => [reason, date])).toEqual([[GapReason.NoDocument, GAP_LINE.date], [GapReason.UnreadableRecord, null]]);
+  });
+});
+
 describe('one gap list', () => {
   it('AC-06 with every reason for a gap, the screen and the missing.csv files name the same gaps once each', async () => {
     const storage = await messyStorage();

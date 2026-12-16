@@ -8,7 +8,7 @@ import { InvoiceError } from '../types';
 import { isRealDate } from '../validate';
 import { coverageOf, loadAccounts, quietMonths } from './packBank';
 import type { PackAccount, StatementCoverage } from './packBank';
-import { documentKey, loadDocuments, monthOf, yearOf } from './packDocuments';
+import { documentKey, expenseFolderDate, loadDocuments, monthOf, yearOf } from './packDocuments';
 import type { PackDocument } from './packDocuments';
 
 type DocumentRef = Pick<ProofLink, 'kind' | 'ref'>;
@@ -72,16 +72,18 @@ export async function loadPackData(storage: InvoiceStorage, year: string, today:
   checkYear(year);
   checkToday(today);
   await assertNotLegacy(storage);
-  const [{ documents: all, unreadable }, accounts] = await Promise.all([loadDocuments(storage), loadAccounts(storage, today)]);
+  const [{ documents: all, unreadable: broken }, accounts] = await Promise.all([loadDocuments(storage), loadAccounts(storage, today)]);
   const byKey = new Map(all.map((document) => [document.key, document]));
   const allLines = accounts.flatMap(({ folder, lines }) => lines.map((line) => packLine(line, folder, byKey, year)))
     .sort((a, b) => a.line.date.localeCompare(b.line.date));
   const documents = all.filter(({ date }) => yearOf(date) === year);
   const lines = allLines.filter(({ line }) => yearOf(line.date) === year);
-  const active = [...documents.map(({ date }) => monthOf(date)), ...lines.map(({ line }) => monthOf(line.date))];
+  const unreadable = broken.filter((path) => path.includes(`/${year}/`));
+  const dates = [...documents.map(({ date }) => date), ...lines.map(({ line }) => line.date), ...unreadable.flatMap((path) => expenseFolderDate(path, year) ?? [])];
+  const active = dates.map(monthOf);
   const months = new Set([...active, ...quietMonths(accounts, active, year)]);
   return {
     year, accounts, coverage: coverageOf(accounts, year, today), documents, lines, months: [...months].sort((a, b) => a.localeCompare(b)),
-    linesOfOtherYears: allLines.filter(({ line }) => yearOf(line.date) !== year), unreadable: unreadable.filter((path) => path.includes(`/${year}/`)),
+    linesOfOtherYears: allLines.filter(({ line }) => yearOf(line.date) !== year), unreadable,
   };
 }

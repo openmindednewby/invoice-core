@@ -132,8 +132,8 @@ export function coverageOf(accounts: readonly PackAccount[], year: string, today
   });
 }
 
-function hasStartedBy({ lines, statements }: PackAccount, day: string): boolean {
-  return [...lines.map(({ date }) => date), ...statements.map(({ period }) => period.from)].some((date) => date <= day);
+function startOf({ lines, statements }: PackAccount): string | undefined {
+  return lines[0]?.date ?? statements.map(({ period }) => period.from).sort((a, b) => a.localeCompare(b))[0];
 }
 
 function coverageBetween(ranges: DateRange[], first: string, last: string): MonthCoverage {
@@ -144,14 +144,29 @@ function coverageBetween(ranges: DateRange[], first: string, last: string): Mont
   return holesIn(covered, first, last).length === 0 ? MonthCoverage.Full : MonthCoverage.Partly;
 }
 
-/** Whether statements cover every day of a month up to today, for every account that had started by then. */
+function coverageOfStarted(found: Set<MonthCoverage>, isOver: boolean): MonthCoverage {
+  const [only = MonthCoverage.None] = found;
+  if (found.size > 1) {
+    return MonthCoverage.Partly;
+  }
+  return only === MonthCoverage.Full && !isOver ? MonthCoverage.SoFar : only;
+}
+
+/** Whether statements cover a month up to today, for each account from its first bank line on. */
 export function monthCoverage(accounts: readonly PackAccount[], coverage: readonly StatementCoverage[], month: string, today: string): MonthCoverage {
   const first = `${month}-01`;
   if (first > today) {
     return MonthCoverage.NotYet;
   }
-  const last = earlier(addDays(`${addMonthsToPeriod(month, 1)}-01`, -1), today);
-  const found = new Set(accounts.flatMap((account, index) => (hasStartedBy(account, last) ? [coverageBetween(coverage[index]?.ranges ?? [], first, last)] : [])));
-  const [only = MonthCoverage.None] = found;
-  return found.size > 1 ? MonthCoverage.Partly : only;
+  const monthEnd = addDays(`${addMonthsToPeriod(month, 1)}-01`, -1);
+  const last = earlier(monthEnd, today);
+  const rangesOf = new Map(coverage.map(({ account, ranges }) => [account, ranges]));
+  const started = accounts.flatMap((account) => {
+    const start = startOf(account);
+    return start === undefined || start > last ? [] : [coverageBetween(rangesOf.get(account.account) ?? [], later(start, first), last)];
+  });
+  if (started.length === 0 && accounts.some(({ lines }) => lines.length > 0)) {
+    return MonthCoverage.BeforeFirstLine;
+  }
+  return coverageOfStarted(new Set(started), monthEnd <= today);
 }

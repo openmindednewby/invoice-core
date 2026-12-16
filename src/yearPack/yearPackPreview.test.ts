@@ -6,12 +6,13 @@ import { ProofKind } from '../bank/ProofKind';
 import { markBillPaid } from '../bills/billProof';
 import { markPaid } from '../paymentStatus';
 import {
-  BILL_DIR, BILL_LINE, FEE_LINE, GAP_LINE, INCOME_LINE, MAIN_ACCOUNT, MAIN_AUTUMN, MAIN_DECEMBER, saveImports, saveLines, SECOND_ACCOUNT, yearStorage,
+  AFTER_YEAR, BILL_DIR, BILL_LINE, FEE_LINE, GAP_LINE, INCOME_LINE, MAIN_ACCOUNT, MAIN_AUTUMN, MAIN_DECEMBER, saveImports, saveLines, SECOND_ACCOUNT, textBytes, yearStorage,
 } from '../testing/yearPackFixtures';
 import { messyStorage, preview, REVIEW_LINE } from '../testing/messyYear';
 import { GapReason } from './GapReason';
 import { GapTargetKind } from './GapTargetKind';
 import { MonthCoverage } from './MonthCoverage';
+import { coverageOf, loadAccounts, monthCoverage } from './packBank';
 import type { YearPackPreview } from './previewTypes';
 
 const COVERED_FROM = 9;
@@ -100,12 +101,12 @@ describe('yearPackPreview months', () => {
     });
   });
 
-  it('AC-09 with statements from October on and a second account that starts in December, covers those three months fully', async () => {
+  it('AC-09 with statements from October on and a second account that starts in December, covers those three months fully and the others come before the first line', async () => {
     const storage = await yearStorage();
 
     const coverage = coverageByMonth(await preview(storage));
 
-    expect(coverage).toEqual([...Array<MonthCoverage>(COVERED_FROM).fill(MonthCoverage.None), MonthCoverage.Full, MonthCoverage.Full, MonthCoverage.Full]);
+    expect(coverage).toEqual([...Array<MonthCoverage>(COVERED_FROM).fill(MonthCoverage.BeforeFirstLine), MonthCoverage.Full, MonthCoverage.Full, MonthCoverage.Full]);
   });
 
   it('AC-09 with the statement of December imported on the 3rd, covers December partly', async () => {
@@ -123,14 +124,67 @@ describe('yearPackPreview months', () => {
 
     const coverage = coverageByMonth(await preview(storage));
 
-    expect(coverage.slice(COVERED_FROM - 1)).toEqual([MonthCoverage.None, MonthCoverage.Partly, MonthCoverage.Partly, MonthCoverage.Full]);
+    expect(coverage.slice(COVERED_FROM - 1)).toEqual([MonthCoverage.BeforeFirstLine, MonthCoverage.Partly, MonthCoverage.Partly, MonthCoverage.Full]);
   });
 
-  it('AC-09 with today in November, covers November up to today and says not yet for December', async () => {
+  it('AC-09 with today in November, covers November so far and says not yet for December', async () => {
     const storage = await yearStorage();
 
     const coverage = coverageByMonth(await preview(storage, '2026-11-10'));
 
+    expect(coverage.slice(-2)).toEqual([MonthCoverage.SoFar, MonthCoverage.NotYet]);
+  });
+
+  it('AC-09 with today the last day of November, covers November fully', async () => {
+    const storage = await yearStorage();
+
+    const coverage = coverageByMonth(await preview(storage, '2026-11-30'));
+
     expect(coverage.slice(-2)).toEqual([MonthCoverage.Full, MonthCoverage.NotYet]);
+  });
+
+  it('AC-09 with an account whose first line and statement start on the 5th, covers that month fully', async () => {
+    const storage = await yearStorage();
+    const statementFile = `bank/statements/${MAIN_ACCOUNT}/2026-11-05_2026-11-30.xlsx`;
+    await storage.remove(MAIN_AUTUMN);
+    await storage.writeNew(statementFile, textBytes('xlsx'));
+    await saveImports(storage, MAIN_ACCOUNT, [statementFile, MAIN_DECEMBER]);
+    await saveLines(storage, MAIN_ACCOUNT, [{ ...GAP_LINE, date: '2026-11-05', statementFile }]);
+
+    const coverage = coverageByMonth(await preview(storage));
+
+    expect(coverage.slice(-3)).toEqual([MonthCoverage.BeforeFirstLine, MonthCoverage.Full, MonthCoverage.Full]);
+  });
+
+  it('AC-09 with a first line in August and no statement before October, covers none of August and September', async () => {
+    const storage = await yearStorage();
+    await saveLines(storage, MAIN_ACCOUNT, [INCOME_LINE, { ...FEE_LINE, date: '2026-08-20', statementFile: '' }]);
+
+    const coverage = coverageByMonth(await preview(storage));
+
+    expect(coverage.slice(6, 10)).toEqual([MonthCoverage.BeforeFirstLine, MonthCoverage.None, MonthCoverage.None, MonthCoverage.Full]);
+  });
+
+  it('AC-06 with the PDF of a linked bill gone, does not count its line as proven', async () => {
+    const storage = await yearStorage();
+    await storage.remove(`${BILL_DIR}/bill.pdf`);
+
+    const { months } = await preview(storage);
+
+    const december = months.find(({ month }) => month === '2026-12');
+    expect([december?.proofNeededCount, december?.provenCount]).toEqual([2, 1]);
+  });
+});
+
+describe('monthCoverage', () => {
+  it('AC-09 with the coverage list in another order than the accounts, pairs them by account', async () => {
+    const storage = await yearStorage();
+    await saveLines(storage, SECOND_ACCOUNT, []);
+    const accounts = await loadAccounts(storage, AFTER_YEAR);
+    const reversed = coverageOf(accounts, '2026', AFTER_YEAR).reverse();
+
+    const coverage = monthCoverage(accounts, reversed, '2026-11', AFTER_YEAR);
+
+    expect(coverage).toBe(MonthCoverage.Full);
   });
 });
