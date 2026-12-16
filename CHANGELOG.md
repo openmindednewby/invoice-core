@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Year pack for the accountant (INV-YEARPACK-1 "Year pack for the accountant"), no new dependency:
+  - `exportYearPack(storage, year, today)` returns `year-pack-<year>.zip`: one folder per month with `sales/`, `purchases/` and `bank/<account>/`, a `missing.csv` where a month has gaps or missing files, and `summary-<year>.xlsx`. Documents go in the month of their own date; the payment date is the date of the linked bank line. Each document's amounts appear once; a document of another year is marked with its year. Also returns `gapCount` and `missingFiles`.
+  - A gap is a line to review, a line with no document or with an invoice number that was never issued, an expense with no receipt, or a missing file. A document marked paid that no bank line shows gets a note. A statement of a quiet month is in the zip too.
+  - `yearPackPreview(storage, year, today)` gives `gapCount`, `missingFiles` and, per account, the dates the statements cover (`ranges`), the dates they do not (`uncovered`) and `lastLineDate`.
+- `importStatement` keeps the day each statement file was first imported in `bank/<account>/statements.json` (`now` option, default the clock); a statement covers no day after it. A statement with no import day covers up to its own last bank line. A different file for the same period is kept beside the first as `<from>_<to>-2.<ext>`.
+- A date such as 2026-11-06 in the bank text is no longer read as an invoice number; `readLedger` drops such a number from lines already stored.
+- `readLedger` throws an `InvoiceError` naming the file when `lines.json` is damaged.
+- A line linked to files is always proven.
+- `readLedger` sets `invoicesIssued` on a line whose bank text names invoices (never stored). `proofMissing`, `missingProof`, `bankProofPack` and `auditSummary` no longer count such a line as missing proof when all its invoices are issued, and do count it when one is not and no file is linked.
+
 ## 0.24.0
 
 - Invoice without period (INV-NOPERIOD-1 "Invoice without period"): optional `Client.periodShownEnabled` (default true); when false the PDF leaves out the "Period / Περίοδος" row in every layout, for invoices and credit notes. `clientShape` refuses a non-boolean value; `InvoiceView.periodShown` carries it.

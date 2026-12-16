@@ -11,9 +11,11 @@ import { loadLogo, renderInvoicePdf } from './pdf';
 import type { InvoiceStorage } from './storage';
 import { InvoiceError } from './types';
 import type { InvoiceRecord, InvoiceRequest, IssuedInvoice, ScheduleRef } from './types';
+import { isRealDate } from './validate';
 import type { RenderInput } from './view';
 
 const RENDER_TIMEOUT_MS = 60000;
+const YEAR_FOLDER = /^\d{4}$/;
 
 function renderWithin(work: Promise<Uint8Array>, timeoutMs: number): Promise<Uint8Array> {
   return rejectWithin(work, timeoutMs, () => new InvoiceError([{ path: 'pdf', message: `rendering did not finish within ${timeoutMs} ms` }]));
@@ -22,6 +24,8 @@ function renderWithin(work: Promise<Uint8Array>, timeoutMs: number): Promise<Uin
 export const NUMBER_LOCK = 'invoice-number';
 
 export type PdfRender = (input: RenderInput) => Promise<Uint8Array>;
+
+export interface ReadableIssued { records: InvoiceRecord[]; unreadable: string[]; }
 
 export interface IssueOptions { render?: PdfRender; schedule?: ScheduleRef; renderTimeoutMs?: number; }
 
@@ -82,11 +86,42 @@ export async function readInvoice(storage: InvoiceStorage, number: string): Prom
   return completeRecord(await readJsonFile<InvoiceRecord>(storage, recordPath(number), 'invoiceNumber'));
 }
 
+function isWhole({ number, client, request, totals }: Partial<InvoiceRecord>, expected: string): boolean {
+  return number === expected && typeof client?.name === 'string' && isRealDate(request?.date ?? '')
+    && [totals?.netCents, totals?.vatCents, totals?.totalCents].every((cents) => Number.isFinite(cents));
+}
+
+/** The issued record of a number, or null when there is none or it cannot be read. */
+export async function readIssued(storage: InvoiceStorage, number: string): Promise<InvoiceRecord | null> {
+  return readInvoice(storage, number).then((record) => (isWhole(record, number) ? record : null), () => null);
+}
+
+async function issuedNumbers(storage: InvoiceStorage, year: string): Promise<string[]> {
+  return (await storage.list(`invoices/${year}`)).filter((name) => NUMBER_SHAPE.test(name) && numberYear(name) === year);
+}
+
+async function issuedYears(storage: InvoiceStorage): Promise<string[]> {
+  return (await storage.list('invoices')).filter((name) => YEAR_FOLDER.test(name));
+}
+
 /** Lists a year's issued invoices and credit notes; folders with no record are skipped. */
 export async function listIssued(storage: InvoiceStorage, year: string): Promise<InvoiceRecord[]> {
-  const names = (await storage.list(`invoices/${year}`)).filter((name) => NUMBER_SHAPE.test(name) && numberYear(name) === year);
+  const names = await issuedNumbers(storage, year);
   const present = await Promise.all(names.map(async (name) => ((await storage.readText(recordPath(name))) === null ? null : name)));
   return Promise.all(present.flatMap((name) => name ?? []).map((name) => readInvoice(storage, name)));
+}
+
+/** Lists the issued invoices and credit notes of every year from firstYear on. */
+export async function listAllIssued(storage: InvoiceStorage, firstYear = ''): Promise<InvoiceRecord[]> {
+  const years = (await issuedYears(storage)).filter((name) => name >= firstYear);
+  return (await Promise.all(years.map((year) => listIssued(storage, year)))).flat();
+}
+
+/** Every issued record that can be read, and the record path of each folder whose record cannot. */
+export async function listReadableIssued(storage: InvoiceStorage): Promise<ReadableIssued> {
+  const numbers = (await Promise.all((await issuedYears(storage)).map((year) => issuedNumbers(storage, year)))).flat();
+  const read = await Promise.all(numbers.map(async (number) => ({ number, record: await readIssued(storage, number) })));
+  return { records: read.flatMap(({ record }) => record ?? []), unreadable: read.filter(({ record }) => record === null).map(({ number }) => recordPath(number)) };
 }
 
 /** Recreates the missing or empty PDF of an issued record; never replaces a PDF with content. */

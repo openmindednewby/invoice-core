@@ -1,0 +1,23 @@
+import { readJsonList, toJson } from '../folder';
+import type { InvoiceStorage } from '../storage';
+import { statementImportsPath } from './bankPaths';
+
+export interface StatementImport {
+  file: string;
+  importedOn: string;
+}
+
+function isStatementImport(value: unknown): value is StatementImport {
+  const raw = typeof value === 'object' && value !== null ? (value as Partial<StatementImport>) : {};
+  return typeof raw.file === 'string' && typeof raw.importedOn === 'string';
+}
+
+/** The day each statement file of an account was first imported; none for files imported before days were kept. */
+export function readStatementImports(storage: InvoiceStorage, account: string): Promise<StatementImport[]> {
+  return readJsonList(storage, statementImportsPath(account), isStatementImport);
+}
+
+/** Writes the import days of an account; call it while holding the account's lock. */
+export async function saveStatementImports(storage: InvoiceStorage, account: string, imports: StatementImport[]): Promise<void> {
+  await storage.replace(statementImportsPath(account), toJson(imports));
+}

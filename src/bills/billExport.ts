@@ -1,17 +1,17 @@
 import { createZip } from '@dloizides/utils/zip';
 import type { ZipEntry } from '@dloizides/utils/zip';
 
+import { csvText } from '../csvText';
 import { textCell } from '../exportCsv';
 import { centsToAmount } from '../money';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
 import { isRealDate } from '../validate';
+import { copyFiles } from '../zipFiles';
 import { BILL_JSON, BILL_PDF, BILLS_DIR, listBills, readBill } from './billFolder';
 import { PROOF_DIR } from './billProof';
 import type { Bill } from './billFile';
 
-const BOM = '﻿';
-const NEWLINE = '\r\n';
 const HEADER = ['supplier', 'supplier_vat', 'number', 'issue_date', 'due_date', 'currency', 'net', 'vat', 'not_subject_to_vat', 'total', 'status', 'paid_on', 'proofs'];
 
 export interface BillZip {
@@ -33,16 +33,16 @@ function toRow(bill: Bill): string {
 
 /** The accountant's CSV of bills with the VAT split: net, VAT, not subject to VAT, total. */
 export function billsCsv(bills: Bill[]): string {
-  return `${BOM}${[HEADER.join(','), ...bills.map(toRow)].join(NEWLINE)}${NEWLINE}`;
+  return csvText(HEADER, bills.map(toRow));
 }
 
 export async function billEntries(storage: InvoiceStorage, bill: Bill, under: string): Promise<ZipEntry[]> {
   const names = [BILL_PDF, BILL_JSON, ...bill.proofFiles.map((name) => `${PROOF_DIR}/${name}`)];
-  const files = await Promise.all(names.map(async (name) => ({ path: `${under}/${name}`, bytes: await storage.readBytes(`${bill.dir}/${name}`) })));
-  return files.flatMap((file) => (file.bytes === null ? [] : [{ path: file.path, bytes: file.bytes }]));
+  return (await copyFiles(storage, names.map((name) => ({ from: `${bill.dir}/${name}`, to: `${under}/${name}` })))).entries;
 }
 
-function folderName(dir: string): string {
+/** The last name of a path. */
+export function folderName(dir: string): string {
   return dir.split('/').pop() ?? dir;
 }
 

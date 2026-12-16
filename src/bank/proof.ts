@@ -39,9 +39,15 @@ export function needsProof(line: LedgerLine): boolean {
   return NEEDS_PROOF.has(line.kind);
 }
 
-/** Whether a line needs proof and has no proof file. */
+/** Whether the invoices the bank text names say what a line pays, with no link to anything else. */
+export function paysNamedInvoices({ proof, invoiceNumbers }: LedgerLine): boolean {
+  return invoiceNumbers.length > 0 && (proof === null || (proof.kind === ProofKind.Invoice && invoiceNumbers.includes(proof.ref)));
+}
+
+/** Whether a line needs proof and has neither a linked file nor only issued invoices named by the bank. */
 export function proofMissing(line: LedgerLine): boolean {
-  return needsProof(line) && (line.proof === null || line.proof.files.length === 0);
+  const linkedFiles = line.proof?.files.length ?? 0;
+  return needsProof(line) && linkedFiles === 0 && !(paysNamedInvoices(line) && line.invoicesIssued === true);
 }
 
 /** The lines of a YYYY-MM month that need proof and have none, in ledger order. */

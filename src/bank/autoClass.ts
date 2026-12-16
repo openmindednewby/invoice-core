@@ -23,7 +23,8 @@ const CARD_TYPE = 'card purchase';
 const BANK_NAME = '1BANK';
 const INVOICE_PAID = /^Invoice\s(\S+)/i;
 const INVOICE_WORD = /INVOICE/i;
-const INVOICE_NUMBER = /\b\d{4}-\d+\b/g;
+const INVOICE_NUMBER = /\b\d{4}-(?!\d{1,2}-\d{1,2}\b)\d+\b/g;
+const DATE_WRITTEN = /\b(\d{4}-\d{1,2})-\d{1,2}\b/g;
 
 export interface Sorting {
   kind: LineKind;
@@ -63,6 +64,13 @@ function isDirector(payee: string, directors: string[]): boolean {
 function invoiceNumbers(description: string): string[] {
   const at = description.search(INVOICE_WORD);
   return at < 0 ? [] : (description.slice(at).match(INVOICE_NUMBER) ?? []);
+}
+
+/** The stored invoice numbers of a line without those an older version read from a date such as 2026-11-06. */
+export function withoutDates(numbers: string[], description: string): string[] {
+  const named = invoiceNumbers(description);
+  const fromDates = [...description.matchAll(DATE_WRITTEN)].map((match) => match[1]);
+  return numbers.filter((number) => named.includes(number) || !fromDates.includes(number));
 }
 
 function byTransfer(line: BankLine, directors: string[]): LineClass | null {

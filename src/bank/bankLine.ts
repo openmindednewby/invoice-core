@@ -51,6 +51,8 @@ export interface LedgerLine extends BankLine, LineClass {
   account: string;
   proof: ProofLink | null;
   statementFile: string;
+  /** Whether every invoice the bank text names is issued; worked out on each read, never stored. */
+  invoicesIssued?: boolean;
 }
 
 export interface LineRef {

@@ -2,7 +2,7 @@ import { numberYear, pdfPath, recordPath, toJson } from './folder';
 import { appendEdit } from './editLog';
 import { InvoiceKind } from './InvoiceKind';
 import { InvoiceSentError } from './InvoiceSentError';
-import { listIssued, readInvoice, rendererFor } from './issue';
+import { listAllIssued, readInvoice, rendererFor } from './issue';
 import type { IssueOptions } from './issue';
 import { resolveLayout, selectLayoutName } from './layouts';
 import { computeTotals, resolveLines } from './lines';
@@ -14,7 +14,6 @@ import { InvoiceError } from './types';
 import type { InvoiceRecord, InvoiceRequest, IssuedInvoice } from './types';
 
 const EDITABLE = ['clientId', 'period', 'date', 'amounts', 'lines', 'template', 'layout'] as const;
-const YEAR_SHAPE = /^\d{4}$/;
 
 type EditableField = (typeof EDITABLE)[number];
 
@@ -47,9 +46,7 @@ function changedFields(request: InvoiceRequest, changes: InvoiceChanges): Editab
 }
 
 async function assertNotCredited(storage: InvoiceStorage, number: string): Promise<void> {
-  const first = numberYear(number);
-  const years = (await storage.list('invoices')).filter((name) => YEAR_SHAPE.test(name) && name >= first);
-  const records = (await Promise.all(years.map((year) => listIssued(storage, year)))).flat();
+  const records = await listAllIssued(storage, numberYear(number));
   const credit = records.find((other) => other.creditFor === number);
   if (credit !== undefined) {
     throw new InvoiceError([{ path: 'number', message: `${number} has credit note ${credit.number}; it can no longer be edited` }]);

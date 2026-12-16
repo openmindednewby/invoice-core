@@ -41,18 +41,31 @@ export function pdfPath(number: string): string {
   return `${invoiceDir(number)}/${number}.pdf`;
 }
 
+function parseJson(text: string, path: string, label: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new InvoiceError([{ path: label, message: `invalid JSON: ${path}` }]);
+  }
+}
+
+/** Reads a JSON list, empty when there is no file; a damaged file is refused by name. */
+export async function readJsonList<T>(storage: InvoiceStorage, path: string, isItem: (value: unknown) => value is T): Promise<T[]> {
+  const text = await storage.readText(path);
+  const parsed = text === null ? [] : parseJson(text, path, 'file');
+  if (!Array.isArray(parsed) || !parsed.every(isItem)) {
+    throw new InvoiceError([{ path: 'file', message: `is damaged: ${path}` }]);
+  }
+  return parsed;
+}
+
 /** Reads a JSON object, refusing a missing file or bad JSON under the given label. */
 export async function readJsonFile<T>(storage: InvoiceStorage, path: string, label: string): Promise<T> {
   const text = await storage.readText(path);
   if (text === null) {
     throw new InvoiceError([{ path: label, message: `file not found: ${path}` }]);
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text) as unknown;
-  } catch {
-    throw new InvoiceError([{ path: label, message: `invalid JSON: ${path}` }]);
-  }
+  const parsed = parseJson(text, path, label);
   if (typeof parsed !== 'object' || parsed === null) {
     throw new InvoiceError([{ path: label, message: `must be a JSON object: ${path}` }]);
   }
@@ -105,7 +118,8 @@ function hasContent(bytes: Uint8Array | null): bytes is Uint8Array {
   return bytes !== null && bytes.length > 0;
 }
 
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+/** Whether two files hold the same bytes. */
+export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 

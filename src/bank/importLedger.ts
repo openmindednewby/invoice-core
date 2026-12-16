@@ -1,4 +1,4 @@
-import { isStorageExistsError } from '../storage';
+import { sameBytes } from '../folder';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
 import type { BankLine, BocStatement, LedgerLine } from './bankLine';
@@ -7,6 +7,7 @@ import { classifyLine } from './classify';
 import { readLedger, saveLedger } from './ledgerStore';
 import { readPayeeRules } from './payeeRules';
 import { linkPaidBills } from './proof';
+import { readStatementImports, saveStatementImports } from './statementImports';
 
 export { readLedger } from './ledgerStore';
 
@@ -15,11 +16,13 @@ const HASH_PRIME = 0x01000193;
 const HASH_HEX = 16;
 const HASH_LENGTH = 8;
 const DEFAULT_EXTENSION = 'xlsx';
+const DATE_LENGTH = 10;
 
 export interface ImportOptions {
   fileName: string;
   bytes: Uint8Array | null;
   directors: string[];
+  now?: () => Date;
 }
 
 export interface ImportResult {
@@ -27,6 +30,11 @@ export interface ImportResult {
   alreadyImported: number;
   lines: LedgerLine[];
   statementFile: string;
+}
+
+interface KeptStatement {
+  file: string;
+  isNew: boolean;
 }
 
 interface KeyedLine {
@@ -102,32 +110,44 @@ export function statementPath(statement: BocStatement, fileName: string): string
   return `${STATEMENTS_DIR}/${safeSegment(statement.accountNumber)}/${period}.${extension}`;
 }
 
-async function keepStatement(storage: InvoiceStorage, path: string, bytes: Uint8Array | null): Promise<void> {
-  if (bytes === null) {
-    return;
-  }
-  await storage.writeNew(path, bytes).catch((error: unknown) => {
-    if (!isStorageExistsError(error)) {
-      throw error;
-    }
-  });
+function copyPath(path: string, copy: number): string {
+  const dot = path.lastIndexOf('.');
+  return copy === 1 ? path : `${path.slice(0, dot)}-${String(copy)}${path.slice(dot)}`;
 }
 
-/** Adds the statement lines not stored yet, sorted into kinds, and keeps the original file. */
+async function keepStatement(storage: InvoiceStorage, path: string, bytes: Uint8Array | null): Promise<KeptStatement> {
+  for (let copy = 1; ; copy += 1) {
+    const file = copyPath(path, copy);
+    const stored = await storage.readBytes(file);
+    if (bytes === null || (stored !== null && sameBytes(stored, bytes))) {
+      return { file, isNew: stored === null };
+    }
+    if (stored === null) {
+      await storage.writeNew(file, bytes);
+      return { file, isNew: true };
+    }
+  }
+}
+
+/** Adds the statement lines not stored yet, sorted into kinds, and keeps each different original file. */
 export async function importStatement(storage: InvoiceStorage, statement: BocStatement, options: ImportOptions): Promise<ImportResult> {
   const account = statement.accountNumber;
   if (account === '') {
     throw new InvoiceError([{ path: 'accountNumber', message: 'is missing from the statement' }]);
   }
-  const statementFile = statementPath(statement, options.fileName);
-  await keepStatement(storage, statementFile, options.bytes);
+  const importedOn = (options.now ?? ((): Date => new Date()))().toISOString().slice(0, DATE_LENGTH);
   const context = { directors: options.directors, rules: await readPayeeRules(storage) };
   return storage.withLock(bankLock(account), async () => {
-    const existing = await readLedger(storage, account);
+    const [imports, existing] = await Promise.all([readStatementImports(storage, account), readLedger(storage, account)]);
+    const { file: statementFile, isNew } = await keepStatement(storage, statementPath(statement, options.fileName), options.bytes);
+    const isKnown = imports.some(({ file }) => file === statementFile) || existing.some((line) => line.statementFile === statementFile);
     const fresh = freshLines(account, existing, statement.lines)
       .map(({ key, line }): LedgerLine => ({ ...line, ...classifyLine(line, context), key, account, proof: null, statementFile }));
     const added = await linkPaidBills(storage, fresh);
     await saveLedger(storage, account, [...existing, ...added].sort((a, b) => b.date.localeCompare(a.date)));
+    if (isNew && !isKnown) {
+      await saveStatementImports(storage, account, [...imports, { file: statementFile, importedOn }]);
+    }
     return { added: added.length, alreadyImported: statement.lines.length - added.length, lines: added, statementFile };
   });
 }
