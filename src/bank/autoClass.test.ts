@@ -60,7 +60,7 @@ describe('classifyLine bank types', () => {
   });
 
   it.each([
-    ['INVOICE 2026-001 DATED 2026-11-06', ['2026-001']], ['INVOICE OF 2026-11-06', []], ['INVOICES 2026-001-2026-002', ['2026-001', '2026-002']], ['INVOICE 2026-11', ['2026-11']],
+    ['INVOICE 2026-001 DATED 2026-11-06', ['2026-001']], ['INVOICE OF 2026-11-06', []], ['INVOICE 2026-001-15 DAYS', ['2026-001']], ['INVOICES 2026-001-2026-002', ['2026-001', '2026-002']], ['INVOICE 2026-11', ['2026-11']],
   ])('with "%s", reads the invoice numbers and not the date', (text, numbers) => {
     const line = syntheticLine(`INWARD by SAMPLE CLIENT LTD>${text}`, INWARD, 120000);
 

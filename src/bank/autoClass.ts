@@ -23,7 +23,7 @@ const CARD_TYPE = 'card purchase';
 const BANK_NAME = '1BANK';
 const INVOICE_PAID = /^Invoice\s(\S+)/i;
 const INVOICE_WORD = /INVOICE/i;
-const INVOICE_NUMBER = /\b\d{4}-\d+\b(?!-\d{1,2}\b)/g;
+const INVOICE_NUMBER = /\b\d{4}-(?!\d{1,2}-\d{1,2}\b)\d+\b/g;
 const DATE_WRITTEN = /\b(\d{4}-\d{1,2})-\d{1,2}\b/g;
 
 export interface Sorting {

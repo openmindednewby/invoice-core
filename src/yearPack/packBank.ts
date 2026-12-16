@@ -9,7 +9,7 @@ import { isRealDate } from '../validate';
 import { monthOf } from './packDocuments';
 
 const MONTHS_IN_YEAR = 12;
-const PERIOD_NAME = /\/(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})\.[^./]+$/;
+const PERIOD_NAME = /\/(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})(?:-\d+)?\.[^./]+$/;
 
 export interface DateRange {
   from: string;

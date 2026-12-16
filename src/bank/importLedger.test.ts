@@ -110,18 +110,53 @@ describe('importStatement', () => {
 });
 
 describe('importStatement import date', () => {
-  it('with two imports, keeps the day of the latest import of each statement file', async () => {
+  const FIRST = `bank/statements/${TEST_ACCOUNT}/2026-10-01_2026-10-31.xlsx`;
+  const SECOND = `bank/statements/${TEST_ACCOUNT}/2026-10-01_2026-10-31-2.xlsx`;
+  const IMPORTS = `bank/${TEST_ACCOUNT}/statements.json`;
+  const OLDER = bocRows(FIXTURE_LINES.slice(1));
+  const on = (day: string, bytes: Uint8Array): typeof OPTIONS & { now: () => Date } => ({ ...OPTIONS, bytes, now: () => new Date(`${day}T09:00:00Z`) });
+
+  it('with the same file imported again, keeps the first import day and one original', async () => {
     const storage = createMemoryStorage();
-    const october = parseBocRows(bocRows());
-    const longer = parseBocRows(bocRows(undefined, '01/10/2026 - 31/12/2026'));
-    await importStatement(storage, october, { ...OPTIONS, now: () => new Date('2026-11-02T09:00:00Z') });
-    await importStatement(storage, longer, { ...OPTIONS, now: () => new Date('2026-11-25T09:00:00Z') });
+    await importStatement(storage, parseBocRows(bocRows()), on('2026-11-02', OPTIONS.bytes));
 
-    await importStatement(storage, october, { ...OPTIONS, now: () => new Date('2026-12-01T09:00:00Z') });
+    const again = await importStatement(storage, parseBocRows(bocRows()), on('2026-12-01', OPTIONS.bytes));
 
-    expect(JSON.parse(String(await storage.readText(`bank/${TEST_ACCOUNT}/statements.json`)))).toEqual([
-      { file: `bank/statements/${TEST_ACCOUNT}/2026-10-01_2026-12-31.xlsx`, importedOn: '2026-11-25' },
-      { file: `bank/statements/${TEST_ACCOUNT}/2026-10-01_2026-10-31.xlsx`, importedOn: '2026-12-01' },
-    ]);
+    expect({ file: again.statementFile, imports: JSON.parse(String(await storage.readText(IMPORTS))), second: await storage.readBytes(SECOND) })
+      .toEqual({ file: FIRST, imports: [{ file: FIRST, importedOn: '2026-11-02' }], second: null });
+  });
+
+  it('with another file of the same period, keeps both originals with their own days and names the file each line came from', async () => {
+    const storage = createMemoryStorage();
+    const newer = new Uint8Array([1, 2, 3]);
+    await importStatement(storage, parseBocRows(OLDER), on('2026-11-02', OPTIONS.bytes));
+
+    await importStatement(storage, parseBocRows(bocRows()), on('2026-11-20', newer));
+
+    expect({
+      first: await storage.readBytes(FIRST), second: await storage.readBytes(SECOND), imports: JSON.parse(String(await storage.readText(IMPORTS))),
+      lines: (await readLedger(storage, TEST_ACCOUNT)).map((line) => line.statementFile),
+    }).toEqual({
+      first: OPTIONS.bytes, second: newer, imports: [{ file: FIRST, importedOn: '2026-11-02' }, { file: SECOND, importedOn: '2026-11-20' }], lines: [SECOND, FIRST, FIRST, FIRST, FIRST],
+    });
+  });
+
+  it('with a file that was imported before days were kept, gives it no day, as the real one is not known', async () => {
+    const storage = createMemoryStorage();
+    await importStatement(storage, parseBocRows(bocRows()), OPTIONS);
+    await storage.remove(IMPORTS);
+
+    await importStatement(storage, parseBocRows(bocRows()), on('2026-12-20', OPTIONS.bytes));
+
+    expect(await storage.readText(IMPORTS)).toBeNull();
+  });
+
+  it('with a damaged list of import days, refuses by name and writes nothing', async () => {
+    const storage = createMemoryStorage({ [IMPORTS]: '[{' });
+
+    const importing = importStatement(storage, parseBocRows(bocRows()), OPTIONS);
+
+    await expect(importing).rejects.toThrow(IMPORTS);
+    expect({ ledger: await storage.readText(`bank/${TEST_ACCOUNT}/lines.json`), original: await storage.readBytes(FIRST) }).toEqual({ ledger: null, original: null });
   });
 });

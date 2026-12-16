@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseBocRows } from '../bank/bocExport';
 import { importStatement } from '../bank/importLedger';
 import { createMemoryStorage } from '../memoryStorage';
-import { bocRows, bocXlsx, TEST_ACCOUNT } from '../testing/bankFixtures';
+import { bocRows, bocXlsx, FIXTURE_LINES, TEST_ACCOUNT } from '../testing/bankFixtures';
 import { inFolder, openPack } from '../testing/openPack';
 import { AFTER_YEAR, MAIN_ACCOUNT, MAIN_AUTUMN, MAIN_DECEMBER, saveImports, textBytes, yearStorage } from '../testing/yearPackFixtures';
 import { yearPackPreview } from './yearPack';
@@ -24,7 +24,7 @@ describe('statement import date', () => {
     expect(coverage).toEqual([{ account: TEST_ACCOUNT, ranges: [{ from: '2026-10-01', to: '2026-11-25' }], uncovered: [{ from: '2026-11-26', to: '2026-12-31' }], lastLineDate: '2026-10-30' }]);
   });
 
-  it('AC-09 with the same period imported again later, covers up to the later import day', async () => {
+  it('AC-09 with the same file imported again later, still covers up to the first import day', async () => {
     const storage = createMemoryStorage();
     const statement = parseBocRows(bocRows(undefined, YEAR_PERIOD));
     await importStatement(storage, statement, importedAt('2026-11-25T10:00:00Z'));
@@ -32,7 +32,22 @@ describe('statement import date', () => {
 
     const { coverage } = await yearPackPreview(storage, '2026', AFTER_YEAR);
 
-    expect(coverage[0]?.ranges).toEqual([{ from: '2026-10-01', to: '2026-12-20' }]);
+    expect(coverage[0]?.ranges).toEqual([{ from: '2026-10-01', to: '2026-11-25' }]);
+  });
+
+  it('AC-03 with a newer export of the same period, has both originals in the zip and covers up to the newer import day', async () => {
+    const storage = createMemoryStorage();
+    const newer = { date: '2026-12-10', description: 'CARD MEMBERSHIP FEE 4***0000', type: 'Commission - Fee', debit: 15, credit: null, balance: 1219.56, bankReference: 'BR0000000009' };
+    await importStatement(storage, parseBocRows(bocRows(undefined, YEAR_PERIOD)), importedAt('2026-11-25T10:00:00Z'));
+    await importStatement(storage, parseBocRows(bocRows([newer, ...FIXTURE_LINES], YEAR_PERIOD)), { ...importedAt('2026-12-20T10:00:00Z'), bytes: textBytes('newer export') });
+
+    const { names, text } = await openPack(storage);
+
+    const folder = `2026-12/bank/${TEST_ACCOUNT}`;
+    const { coverage } = await yearPackPreview(storage, '2026', AFTER_YEAR);
+    expect({ files: inFolder(names, folder), newer: text(`${folder}/2026-10-01_2026-12-31-2.xlsx`), ranges: coverage[0]?.ranges }).toEqual({
+      files: ['2026-10-01_2026-12-31-2.xlsx', '2026-10-01_2026-12-31.xlsx', 'bank-proof-2026-12.csv'], newer: 'newer export', ranges: [{ from: '2026-10-01', to: '2026-12-20' }],
+    });
   });
 
   it('AC-09 with a folder written before import dates were kept, opens it and covers each statement up to its last bank line', async () => {

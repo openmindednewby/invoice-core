@@ -118,7 +118,8 @@ function hasContent(bytes: Uint8Array | null): bytes is Uint8Array {
   return bytes !== null && bytes.length > 0;
 }
 
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+/** Whether two files hold the same bytes. */
+export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
