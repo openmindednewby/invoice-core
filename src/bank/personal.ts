@@ -26,7 +26,7 @@ interface PersonalMark extends LineRef {
 type NewRepayment = Pick<Repayment, 'date' | 'amountCents' | 'line'>;
 
 export interface RepaymentOptions {
-  /** The caller's own id; the same id again returns the repayment already recorded. */
+  /** The caller's own id; the same id again returns the repayment already recorded, and is refused once that is cancelled. */
   id?: string;
   /** The personal lines it repays, in full; left out, it clears the oldest first. */
   lines?: LineRef[];
@@ -151,6 +151,9 @@ async function addRepayment(storage: InvoiceStorage, added: NewRepayment, { id, 
     const file = await readPersonal(storage);
     const known = file.repayments.find((repayment) => repayment.id === id);
     if (known !== undefined) {
+      if (known.cancelledOn !== null) {
+        throw refuse('id', `${known.id} was cancelled; use a new id`);
+      }
       if (!isSameRepayment(known, added, covers)) {
         throw refuse('id', `${known.id} is another repayment`);
       }

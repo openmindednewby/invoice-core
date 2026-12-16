@@ -3,11 +3,11 @@
 ## Unreleased
 
 - Additions for the app screens (INV-YEARPACK-1 "Year pack for the accountant"):
-  - `recordRepayment(storage, date, amountCents, options)` and `recordRepaymentLine(storage, target, options)` take `{ id, lines }`. `lines` names the personal lines repaid, stored as `covers` in `bank/personal.json`; the amount must be what is left on them, and a repaid line is refused. Without `lines` the oldest are cleared first. The same `id` records once.
-  - `readOwnerDebt` also returns `purchases` (date, shop, amount and what is left of each line) and `history` (each repayment with the lines its money went to). `owner-owes-<year>.csv` gains the column `covers`.
-  - `enteredCosts(storage, receiptId, line)` gives the expenses and bills that may already hold the cost, each with `linked` and `amountDiffers`, and the folders that cannot be read.
+  - `recordRepayment(storage, date, amountCents, options)` and `recordRepaymentLine(storage, target, options)` take `{ id, lines }`. `lines` names the personal lines repaid, stored as `covers` in `bank/personal.json`; the amount must be what is left on them, and a repaid line is refused. Without `lines` the oldest are cleared first. The same `id` records once, and is refused after its repayment is cancelled.
+  - `readOwnerDebt` also returns `purchases` (date, shop, amount and what is left of each line; a personal refund first lowers the purchases of its shop, then the oldest) and `history` (each repayment with the lines its money went to). `owner-owes-<year>.csv` gains the column `covers`.
+  - `enteredCosts(storage, receiptId, line)` gives the expenses and bills that may already hold the cost, each with `linked` and `amountDiffers` (total or currency), and the folders that cannot be read.
   - `linkReceipt` with `{ record: null }` no longer reads the other expenses and bills.
-  - `prefillExpenseFromText` also returns `supplier`, from the first line under any "Receipt" heading when it reads as a name, and `currency`, when the text names exactly one. A bare "$" gives none.
+  - `prefillExpenseFromText` also returns `shopGuess`, from the first line under any "Receipt" heading when it reads as a name, and `currency`, when the text names exactly one. A bare "$" gives none. `ReceiptValues.shopGuess` keeps the guess for the owner to confirm; a link files the confirmed `supplier`, else the payee of the bank.
 - Year pack preview data (INV-YEARPACK-1 "Year pack for the accountant"), existing fields unchanged:
   - `yearPackPreview` also returns `documentCount`, `lineCount`, `gaps`, `gapsByReason`, `paidNotInBank`, `byKind` and `byCategory` (the figures of `auditSummary`), and `months`: all twelve, each with sales, purchases, bank lines, proof needed and found, `MonthCoverage` and its gaps. Coverage counts from the first bank line of each account: a month before it is `before-first-line`, and the current month covered up to today is `so-far`.
   - A gap has a `GapReason`, date, name, amount, the `path` of a missing file or unreadable record, and `open`: the bank line, expense, bill or invoice to open, or null.

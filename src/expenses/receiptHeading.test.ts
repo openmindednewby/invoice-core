@@ -4,17 +4,25 @@ import { prefillExpenseFromText } from './expensePrefill';
 
 const REST = 'Date: 23/11/2026\nTotal €4,50\n';
 
-describe('prefillExpenseFromText shop', () => {
+describe('prefillExpenseFromText shop guess', () => {
   it.each([
     ['the shop on the first line', `Harbour Cafe\n${REST}`, 'Harbour Cafe'],
     ['blank lines before the shop', `\n  \n  Harbour  Cafe  \n${REST}`, 'Harbour Cafe'],
     ['a heading before the shop', `TAX INVOICE\nHarbour Cafe Ltd\n${REST}`, 'Harbour Cafe Ltd'],
     ['a Greek heading before a Greek shop', `Απόδειξη Λιανικής Πώλησης\nΚαφέ Λιμάνι\n${REST}`, 'Καφέ Λιμάνι'],
     ['marks and a number in the name', `O'Hara & Sons No. 7\n${REST}`, "O'Hara & Sons No. 7"],
-  ])('AC-12 with %s, finds it', (_case, text, shop) => {
-    const { supplier } = prefillExpenseFromText(text);
+  ])('AC-12 with %s, gives it as a guess and not as the supplier', (_case, text, shop) => {
+    const prefill = prefillExpenseFromText(text);
 
-    expect(supplier).toBe(shop);
+    expect({ guess: prefill.shopGuess, isSupplier: 'supplier' in prefill }).toEqual({ guess: shop, isSupplier: false });
+  });
+
+  it.each([
+    'Credit Note', 'Delivery note', 'Rechnung', 'Facture', 'Reçu', 'Gutschrift', 'VISA Debit', 'Card payment', 'APPROVED', 'Approval', 'Πιστωτικό Σημείωμα', 'Δελτίο Αποστολής', 'Κάρτα', 'Εγκρίθηκε', 'Απόδειξη Παροχής Υπηρεσιών',
+  ])('AC-13 with "%s" on the first line, takes the shop under it and never the heading', (heading) => {
+    const { shopGuess } = prefillExpenseFromText(`${heading}\nHarbour Cafe\n${REST}`);
+
+    expect(shopGuess).toBe('Harbour Cafe');
   });
 
   it.each([
@@ -22,10 +30,10 @@ describe('prefillExpenseFromText shop', () => {
     ['an address first', `12 Example Street\nHarbour Cafe\n${REST}`], ['a postcode first', `Testville 1095\n${REST}`], ['a greeting first', `Thank you for your order\n${REST}`],
     ['a phone number first', `Tel. 22 000 000\n${REST}`], ['a web address first', `www.shop.example\n${REST}`], ['misread marks first', `~ |_ #\n${REST}`], ['a single letter first', `H\n${REST}`],
     ['everything on one line', 'Harbour Cafe Date: 23/11/2026 Total 4,50'], ['no text', ''],
-  ])('AC-13 with %s, gives no shop', (_case, text) => {
+  ])('AC-13 with %s, gives no guess', (_case, text) => {
     const prefill = prefillExpenseFromText(text);
 
-    expect('supplier' in prefill).toBe(false);
+    expect('shopGuess' in prefill).toBe(false);
   });
 });
 

@@ -7,7 +7,7 @@ import { attempt } from './attempt';
 import { existingCosts, readCostRecords, safeChoice } from './existingCosts';
 import type { CostRecords } from './existingCosts';
 import { LinkedBy } from './LinkedBy';
-import { readBankLines, recordKey } from './openLines';
+import { EURO, needAccountCurrency, readBankLines, recordKey } from './openLines';
 import type { OpenLine } from './openLines';
 import type { EnteredCosts, InboxList, InboxReceipt, LinkChoice, MatchProblem, MatchResult } from './receipt';
 import { settle, startLink, startUndo } from './receiptLink';
@@ -54,7 +54,7 @@ async function settleAll(storage: InvoiceStorage, { receipts, broken }: InboxLis
 }
 
 async function readBankAndCosts(storage: InvoiceStorage, waiting: InboxReceipt[]): Promise<BankAndCosts> {
-  const { open, proven } = await readBankLines(storage, waiting);
+  const { open, proven } = await readBankLines(storage, needAccountCurrency(waiting));
   return { open, ...(await readCostRecords(storage, proven)) };
 }
 
@@ -107,9 +107,9 @@ export function matchReceipts(storage: InvoiceStorage): Promise<MatchResult> {
   return storage.withLock(INBOX_LOCK, () => runMatching(storage));
 }
 
-async function openLineFor(storage: InvoiceStorage, receipt: InboxReceipt, target: LineRef): Promise<PickedLine> {
+async function openLineFor(storage: InvoiceStorage, target: LineRef, needsCurrency: boolean): Promise<PickedLine> {
   const found = await findLine(storage, target);
-  const { open, proven } = await readBankLines(storage, [receipt]);
+  const { open, proven } = await readBankLines(storage, needsCurrency);
   const line = open.find((candidate) => candidate.line.key === found?.key && candidate.line.account === found.account);
   if (line === undefined) {
     throw new InvoiceError([{ path: 'line', message: NEEDS_NO_RECEIPT }]);
@@ -142,12 +142,15 @@ async function checkedChoice(storage: InvoiceStorage, receipt: InboxReceipt, { l
   return choice;
 }
 
-/** The expenses and bills that may already hold a receipt's cost for a line picked by hand, by the rules of the matching; changes nothing. */
+/** The expenses and bills that may already hold a waiting receipt's cost for a line picked by hand, by the rules of the matching; changes nothing. */
 export async function enteredCosts(storage: InvoiceStorage, id: string, target: LineRef): Promise<EnteredCosts> {
   const receipt = await readInboxReceipt(storage, id);
-  const { line, proven } = await openLineFor(storage, receipt, target);
+  requireState(receipt, ReceiptState.Waiting);
+  const { line, proven } = await openLineFor(storage, target, true);
   const { records, broken } = await readCostRecords(storage, proven);
-  const costs = existingCosts(receipt, [line], records).map((cost) => ({ ...cost, amountDiffers: cost.totalCents !== -line.line.amountCents }));
+  const currency = line.currency ?? EURO;
+  const costs = existingCosts(receipt, [line], records)
+    .map((cost) => ({ ...cost, amountDiffers: cost.totalCents !== -line.line.amountCents || cost.currency.toUpperCase() !== currency }));
   return { costs, unreadable: broken };
 }
 
@@ -156,7 +159,7 @@ export function linkReceipt(storage: InvoiceStorage, id: string, target: LineRef
   return storage.withLock(INBOX_LOCK, async () => {
     const receipt = await settle(storage, await readInboxReceipt(storage, id));
     requireState(receipt, ReceiptState.Waiting);
-    const picked = await openLineFor(storage, receipt, target);
+    const picked = await openLineFor(storage, target, needAccountCurrency([receipt]));
     const { record } = await checkedChoice(storage, receipt, picked, choice);
     const linked = await startLink(storage, receipt, picked.line.line, { by: LinkedBy.Owner, record });
     if (linked.state !== ReceiptState.Linked) {

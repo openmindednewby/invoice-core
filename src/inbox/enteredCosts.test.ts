@@ -9,8 +9,9 @@ import { addReceipt } from '../expenses/expenseReceipt';
 import type { InvoiceStorage } from '../storage';
 import { expenseInput } from '../testing/expenseFixtures';
 import { cardLine, incoming, NOW, storageWith } from '../testing/inboxFixtures';
-import { MAIN_ACCOUNT, textBytes } from '../testing/yearPackFixtures';
-import { addInboxFiles } from './inbox';
+import { bocRows, bocXlsx } from '../testing/bankFixtures';
+import { MAIN_ACCOUNT, MAIN_AUTUMN, textBytes } from '../testing/yearPackFixtures';
+import { addInboxFiles, removeInboxReceipt, saveReceiptValues } from './inbox';
 import { enteredCosts, linkReceipt } from './matching';
 import type { EnteredCosts } from './receipt';
 import { ReceiptState } from './ReceiptState';
@@ -86,6 +87,29 @@ describe('enteredCosts', () => {
     expect(shown(found)).toEqual({ costs: [], unreadable: ['expenses/2026/broken'] });
   });
 
+  it.each([
+    ['a euro account', 'USD', 'EUR', true], ['a dollar account', 'USD', 'USD', false], ['a dollar account', 'EUR', 'USD', true],
+  ])('AC-15 with the line on %s and the same number in %s on the expense, compares the currency too', async (_case, currency, accountCurrency, amountDiffers) => {
+    const storage = await storageWith([L1]);
+    await storage.writeNew(MAIN_AUTUMN, bocXlsx(bocRows().map((row) => (row[0] === 'Account currency' ? ['Account currency', null, accountCurrency] : row))));
+    await addExpense(storage, expenseInput({ currency }));
+    const id = await waitingId(storage);
+
+    const { costs } = await enteredCosts(storage, id, TARGET);
+
+    expect(costs.map((cost) => cost.amountDiffers)).toEqual([amountDiffers]);
+  });
+
+  it('AC-15 with a receipt that was removed, refuses', async () => {
+    const storage = await storageWith([L1]);
+    const id = await waitingId(storage, incoming('a.pdf', { amountCents: 9999 }));
+    await removeInboxReceipt(storage, id);
+
+    const refused = enteredCosts(storage, id, TARGET);
+
+    await expect(refused).rejects.toThrow('receipt: is removed, not waiting');
+  });
+
   it('AC-16 with a line that has a document already, refuses', async () => {
     const storage = await storageWith([L1]);
     const id = await waitingId(storage, incoming('a.pdf', { amountCents: 9999 }));
@@ -95,6 +119,30 @@ describe('enteredCosts', () => {
     const refused = enteredCosts(storage, id, TARGET);
 
     await expect(refused).rejects.toThrow('line: needs no receipt, or already has a document');
+  });
+});
+
+describe('a shop guessed from the receipt', () => {
+  const GUESSED = incoming('a.pdf', { supplier: null, shopGuess: 'Harbour Cafe' });
+
+  it('AC-13 with a sure match, files the payee of the bank and keeps the guess on the receipt', async () => {
+    const storage = await storageWith([L1]);
+
+    const { added } = await addInboxFiles(storage, [GUESSED], NOW);
+
+    const { expenses } = await listExpenses(storage);
+    expect({ filed: expenses.map(({ supplier }) => supplier), values: added[0]?.receipt.values }).toMatchObject({ filed: ['SAMPLE SHOP LTD'], values: { supplier: null, shopGuess: 'Harbour Cafe' } });
+  });
+
+  it('AC-13 with the guess saved by the owner as the supplier, files it', async () => {
+    const storage = await storageWith([]);
+    const id = await waitingId(storage, GUESSED);
+    await saveReceiptValues(storage, id, { ...GUESSED.values, supplier: 'Harbour Cafe' });
+    await storage.replace(`bank/${MAIN_ACCOUNT}/lines.json`, JSON.stringify([L1]));
+
+    await linkReceipt(storage, id, TARGET);
+
+    expect((await listExpenses(storage)).expenses.map(({ supplier }) => supplier)).toEqual(['Harbour Cafe']);
   });
 });
 

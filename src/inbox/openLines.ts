@@ -45,9 +45,13 @@ async function accountCurrency(storage: InvoiceStorage, lines: LedgerLine[]): Pr
   return null;
 }
 
+/** Whether matching these receipts needs the currency of the accounts, which is read from the statements. */
+export function needAccountCurrency(waiting: InboxReceipt[]): boolean {
+  return waiting.some(({ values }) => values.currency !== null && values.currency !== EURO);
+}
+
 /** The open purchases of every account, and the records that bank lines are linked to. */
-export async function readBankLines(storage: InvoiceStorage, waiting: InboxReceipt[]): Promise<BankLines> {
-  const needsCurrency = waiting.some(({ values }) => values.currency !== null && values.currency !== EURO);
+export async function readBankLines(storage: InvoiceStorage, needsCurrency: boolean): Promise<BankLines> {
   const perAccount = await Promise.all((await listBankAccounts(storage)).map(async (account) => {
     const lines = await readLedger(storage, account);
     const currency = needsCurrency ? await accountCurrency(storage, lines) : null;

@@ -173,6 +173,18 @@ describe('recordRepayment with an id', () => {
     await expect(refused).rejects.toThrow(message);
   });
 
+  it('AC-26 with an id whose repayment was cancelled, refuses and records nothing', async () => {
+    const storage = await withPersonal();
+    await recordRepayment(storage, REPAID_ON, 2340, { id: 'press-1' });
+    await cancelRepayment(storage, 'press-1', '2026-12-17');
+    const before = await filesOf(storage);
+
+    const refused = recordRepayment(storage, REPAID_ON, 2340, { id: 'press-1' });
+
+    await expect(refused).rejects.toThrow('id: press-1 was cancelled');
+    expect(await filesOf(storage)).toEqual(before);
+  });
+
   it('AC-26 with the next number already taken by an id of the caller, gives a repayment with no id another one', async () => {
     const storage = await withPersonal();
     await recordRepayment(storage, REPAID_ON, 100, { id: '2' });
