@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Year pack preview data (INV-YEARPACK-1 "Year pack for the accountant"), existing fields unchanged:
+  - `yearPackPreview` also returns `documentCount`, `lineCount`, `gaps`, `gapsByReason`, `paidNotInBank`, `byKind` and `byCategory` (the figures of `auditSummary`), and `months`: all twelve, each with sales, purchases, bank lines, proof needed and found, `MonthCoverage` and its gaps. Coverage counts from the first bank line of each account: a month before it is `before-first-line`, and the current month covered up to today is `so-far`.
+  - A gap has a `GapReason`, date, name, amount, the `path` of a missing file or unreadable record, and `open`: the bank line, expense, bill or invoice to open, or null.
+  - The preview, `missing.csv` and the new `gap` column of the summary use one list. A missing file is named once, in the first month that needs it. An unreadable record is now in `missing.csv` too, as `unreadable-record`; one with no known date is in a `missing.csv` at the top of the zip.
+- Matching: when two waiting receipts would link one expense or bill to two lines, neither is linked and both are suggested as `AlreadyEntered`.
 - Receipt inbox and matching (INV-YEARPACK-1 "Receipt inbox and matching"), no new dependency:
   - `addInboxFiles(storage, files, options)` keeps each PDF, PNG or JPG unchanged in `inbox/<id>/` with its source, time and read values (each may be null), never twice by bytes or by mail id plus part id, then matches. `addDownloadMail` / `closeDownload` list a supplier mail that has no file. `saveReceiptValues`, `removeInboxReceipt`, `listInbox`, `readInboxReceipt`.
   - `matchReceipts(storage)` files a receipt as an expense and links it when one open purchase has the same cents, a date within 5 days and a known currency, and no other waiting receipt fits that line. The rest get up to five `suggestions`, each with a `SuggestionReason`. `undoReceiptLink` undoes and remembers the pair, and refuses when the expense it made changed.

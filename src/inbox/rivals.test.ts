@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { LedgerLine } from '../bank/bankLine';
 import { ledgerPath } from '../bank/bankPaths';
-import { listExpenses } from '../expenses/expenseFolder';
+import { readLedger } from '../bank/ledgerStore';
+import { addExpense, listExpenses } from '../expenses/expenseFolder';
+import { addReceipt } from '../expenses/expenseReceipt';
 import { createMemoryStorage } from '../memoryStorage';
+import { expenseInput } from '../testing/expenseFixtures';
 import { cardLine, incoming, mailOf, NOW, storageWith } from '../testing/inboxFixtures';
 import { MAIN_ACCOUNT } from '../testing/yearPackFixtures';
 import { addInboxFiles } from './inbox';
@@ -52,6 +55,21 @@ describe('matchReceipts with an amount no line has', () => {
 
     const reason = SuggestionReason.AmountDiffers;
     expect(shown(matching)).toEqual({ linked: [], lines: [[`CLOSE ${reason}`, `NEAR ${reason}`, `FAR ${reason}`]] });
+  });
+});
+
+describe('matchReceipts with two receipts on one expense', () => {
+  it('AC-15 with a line for each receipt, links that expense to neither line and asks', async () => {
+    const storage = await storageWith([L1, cardLine('L2', '2026-10-02')]);
+    const files = [incoming('a.pdf'), incoming('b.pdf', { date: '2026-10-01' })];
+    const { dir } = await addExpense(storage, expenseInput());
+    await addReceipt(storage, dir, files.map(({ name, bytes }) => ({ name, bytes })));
+
+    const { matching } = await addInboxFiles(storage, files, NOW);
+
+    const asks = SuggestionReason.AlreadyEntered;
+    expect({ linked: matching.linked.length, best: matching.suggestions.map(({ lines }) => lines[0]?.reason), entered: matching.suggestions.map(({ existing }) => existing.map(({ ref }) => ref)), proofs: (await readLedger(storage, MAIN_ACCOUNT)).map(({ proof }) => proof) })
+      .toEqual({ linked: 0, best: [asks, asks], entered: [[dir], [dir]], proofs: [null, null] });
   });
 });
 

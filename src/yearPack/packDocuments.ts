@@ -7,7 +7,7 @@ import { PROOF_DIR } from '../bills/billProof';
 import type { Expense } from '../expenses/expenseFile';
 import { listExpenses } from '../expenses/expenseFolder';
 import { billReclaimable, expenseReclaimable } from '../expenses/expenseExport';
-import { EXPENSE_JSON, RECEIPT_DIR } from '../expenses/expensePaths';
+import { EXPENSE_JSON, EXPENSES_DIR, RECEIPT_DIR } from '../expenses/expensePaths';
 import { INVOICE_CURRENCY, signedTotals } from '../exportCsv';
 import { pdfPath } from '../folder';
 import type { InvoiceKind } from '../InvoiceKind';
@@ -18,12 +18,16 @@ import type { InvoiceStorage } from '../storage';
 import type { InvoiceRecord } from '../types';
 import { isRealDate } from '../validate';
 import type { FileCopy } from '../zipFiles';
+import { GapTargetKind } from './GapTargetKind';
+import type { DocumentTarget } from './previewTypes';
 
 const MONTH_LENGTH = 7;
 const YEAR_LENGTH = 4;
+const DATE_LENGTH = 10;
 
 export interface PackDocument {
   key: string;
+  open: DocumentTarget;
   kind: InvoiceKind | ProofKind;
   number: string;
   party: string;
@@ -54,6 +58,13 @@ export function yearOf(date: string): string {
   return date.slice(0, YEAR_LENGTH);
 }
 
+/** The date an expense folder of the year is named after, for a record that cannot be read; null when it names none. */
+export function expenseFolderDate(path: string, year: string): string | null {
+  const start = `${EXPENSES_DIR}/${year}/`;
+  const date = path.startsWith(start) ? path.slice(start.length, start.length + DATE_LENGTH) : '';
+  return isRealDate(date) && yearOf(date) === year ? date : null;
+}
+
 /** The key a bank line's link and a document share. */
 export function documentKey(kind: ProofKind, ref: string): string {
   return `${kind}:${ref}`;
@@ -76,7 +87,7 @@ async function withPayment(storage: InvoiceStorage, record: InvoiceRecord): Prom
 function ofInvoice({ record, paidOn }: PaidRecord): PackDocument {
   const { number, kind, client, request } = record;
   return {
-    key: documentKey(ProofKind.Invoice, number), kind, number, party: client.name, category: null, date: request.date, currency: INVOICE_CURRENCY,
+    key: documentKey(ProofKind.Invoice, number), open: { kind: GapTargetKind.Invoice, ref: number }, kind, number, party: client.name, category: null, date: request.date, currency: INVOICE_CURRENCY,
     ...signedTotals(record), reclaimableVatCents: null, notSubjectToVatCents: null, paidOn, files: [{ from: pdfPath(number), to: `${monthOf(request.date)}/sales/${number}.pdf` }],
   };
 }
@@ -87,7 +98,7 @@ function ofBill(bill: Bill): PackDocument {
     ? { netCents: null, vatCents: null, reclaimableVatCents: null, notSubjectToVatCents: null }
     : { netCents: bill.netCents, vatCents: bill.vatCents, reclaimableVatCents: billReclaimable(bill), notSubjectToVatCents: bill.notSubjectToVatCents };
   return {
-    key: documentKey(ProofKind.Bill, dir), kind: ProofKind.Bill, number, party: supplier, category: null, date: issueDate, currency, ...split, totalCents, paidOn: bill.paidOn,
+    key: documentKey(ProofKind.Bill, dir), open: { kind: GapTargetKind.Bill, ref: dir }, kind: ProofKind.Bill, number, party: supplier, category: null, date: issueDate, currency, ...split, totalCents, paidOn: bill.paidOn,
     files: purchaseFiles(dir, issueDate, [BILL_PDF, ...bill.proofFiles.map((name) => `${PROOF_DIR}/${name}`)]),
   };
 }
@@ -95,7 +106,7 @@ function ofBill(bill: Bill): PackDocument {
 function ofExpense(expense: Expense): PackDocument {
   const { dir, supplier, category, date, currency, netCents, totalCents } = expense;
   return {
-    key: documentKey(ProofKind.Expense, dir), kind: ProofKind.Expense, number: folderName(dir), party: supplier, category, date, currency, netCents,
+    key: documentKey(ProofKind.Expense, dir), open: { kind: GapTargetKind.Expense, ref: dir }, kind: ProofKind.Expense, number: folderName(dir), party: supplier, category, date, currency, netCents,
     vatCents: expense.vatRate === null && expense.vatCents === 0 ? null : expense.vatCents, reclaimableVatCents: expenseReclaimable(expense), notSubjectToVatCents: 0, totalCents, paidOn: null,
     files: purchaseFiles(dir, date, expense.receiptFiles.map((name) => `${RECEIPT_DIR}/${name}`)),
   };

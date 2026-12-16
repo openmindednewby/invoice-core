@@ -3,7 +3,7 @@ import { ProofKind } from '../bank/ProofKind';
 import { existingCosts, safeChoice } from './existingCosts';
 import type { CostRecord } from './existingCosts';
 import { areNear, daysBetween } from './nearDates';
-import { EURO } from './openLines';
+import { EURO, recordKey } from './openLines';
 import type { OpenLine } from './openLines';
 import type { ExistingCost, InboxReceipt, LineSuggestion, ReceiptSuggestions, RecordRef } from './receipt';
 import { SuggestionReason } from './SuggestionReason';
@@ -71,8 +71,7 @@ function namesAnotherBill({ line }: OpenLine, [cost]: ExistingCost[]): boolean {
   return line.billNumber !== null && !(cost?.kind === ProofKind.Bill && cost.number === line.billNumber);
 }
 
-/** The pairs where one line fits, nothing rivals it, the owner never undid it and the cost is not entered elsewhere. */
-export function sureMatches(input: MatchInput): SureMatch[] {
+function likelyMatches(input: MatchInput): SureMatch[] {
   return input.waiting.flatMap((receipt) => {
     const [line, second] = linesThatFit(receipt, input.lines);
     if (line === undefined || second !== undefined || wasUndone(receipt, line) || hasRival(receipt, line, input.waiting)) {
@@ -82,6 +81,15 @@ export function sureMatches(input: MatchInput): SureMatch[] {
     const choice = safeChoice(existing, line);
     return choice === null || namesAnotherBill(line, existing) ? [] : [{ receipt, line, record: choice.record }];
   });
+}
+
+function sharesRecord({ record }: SureMatch, matches: SureMatch[]): boolean {
+  return record !== null && matches.filter((other) => other.record !== null && recordKey(other.record) === recordKey(record)).length > 1;
+}
+
+/** The pairs where one line fits, nothing rivals it, the owner never undid it and no other line has or would take the cost. */
+export function sureMatches(input: MatchInput): SureMatch[] {
+  return likelyMatches(input).filter((match, _, matches) => !sharesRecord(match, matches));
 }
 
 function doubtOfSameAmount(receipt: InboxReceipt, line: OpenLine): SuggestionReason | null {
@@ -137,10 +145,12 @@ function byOrder(a: RankedLine, b: RankedLine): number {
 
 /** The best open lines for each waiting receipt with the reason none was linked, and the cost when already entered. */
 export function suggestLines(input: MatchInput): ReceiptSuggestions[] {
+  const likely = likelyMatches(input);
+  const sharing = new Set(likely.filter((match) => sharesRecord(match, likely)).map(({ receipt }) => receipt.id));
   return input.waiting.map((receipt) => {
     const existing = costsOf(receipt, input);
     const ranked = worthShowing(receipt, input.lines).map((line): RankedLine => {
-      const reason = doubtOf(receipt, line) ?? reasonOfFit(receipt, line, input, existing);
+      const reason = doubtOf(receipt, line) ?? (sharing.has(receipt.id) ? SuggestionReason.AlreadyEntered : reasonOfFit(receipt, line, input, existing));
       const order = [BEST_FIRST.indexOf(reason), centsApart(receipt, line), namesShop(receipt, line) ? 0 : 1, daysBetween(receipt.values.date, line.purchasedOn)];
       return { line: line.line, reason, order };
     });
