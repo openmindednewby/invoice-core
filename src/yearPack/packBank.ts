@@ -1,12 +1,14 @@
 import type { LedgerLine } from '../bank/bankLine';
 import { STATEMENTS_DIR } from '../bank/bankPaths';
 import { listBankAccounts, readLedger } from '../bank/ledgerStore';
+import { readStatementImports } from '../bank/statementImports';
 import { isOsFile } from '../folder';
 import { addDays } from '../period';
 import type { InvoiceStorage } from '../storage';
 import { isRealDate } from '../validate';
 import { monthOf } from './packDocuments';
 
+const MONTHS_IN_YEAR = 12;
 const PERIOD_NAME = /\/(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})\.[^./]+$/;
 
 export interface DateRange {
@@ -49,7 +51,7 @@ function namedPeriod(path: string): DateRange | null {
   return isRealDate(from) && isRealDate(to) && from <= to ? { from, to } : null;
 }
 
-function statementOf(path: string, lines: LedgerLine[], today: string): PackStatement | null {
+function statementOf(path: string, lines: LedgerLine[], knownTo: string | undefined): PackStatement | null {
   const dates = lines.filter((line) => line.statementFile === path).map((line) => line.date);
   const [first] = dates;
   const last = dates[dates.length - 1];
@@ -57,15 +59,15 @@ function statementOf(path: string, lines: LedgerLine[], today: string): PackStat
   if (period === null) {
     return null;
   }
-  const lastKnown = last ?? lines[lines.length - 1]?.date ?? '';
-  return { path, period, coveredTo: period.to > today ? earlier(lastKnown, today) : period.to, lineMonths: dates.map(monthOf) };
+  return { path, period, coveredTo: earlier(period.to, knownTo ?? last ?? ''), lineMonths: dates.map(monthOf) };
 }
 
 async function loadAccount(storage: InvoiceStorage, folder: string, today: string): Promise<PackAccount> {
   const lines = (await readLedger(storage, folder)).sort((a, b) => a.date.localeCompare(b.date));
   const kept = (await storage.list(`${STATEMENTS_DIR}/${folder}`)).filter((name) => !isOsFile(name)).map((name) => `${STATEMENTS_DIR}/${folder}/${name}`);
   const paths = [...new Set([...kept, ...lines.map((line) => line.statementFile)])].filter((path) => path !== '');
-  const read = paths.map((path) => ({ path, statement: statementOf(path, lines, today) }));
+  const importDays = new Map((await readStatementImports(storage, folder)).map(({ file, importedOn }) => [file, earlier(importedOn, today)]));
+  const read = paths.map((path) => ({ path, statement: statementOf(path, lines, importDays.get(path)) }));
   return {
     folder, account: lines[0]?.account ?? folder, lines, statements: read.flatMap(({ statement }) => statement ?? []),
     undated: read.filter(({ statement }) => statement === null).map(({ path }) => path),
@@ -82,6 +84,13 @@ export async function loadAccounts(storage: InvoiceStorage, today: string): Prom
 /** Whether a statement covers any day of a YYYY-MM month. */
 export function coversMonth({ period, lineMonths }: PackStatement, month: string): boolean {
   return (monthOf(period.from) <= month && month <= monthOf(period.to)) || lineMonths.includes(month);
+}
+
+/** The months of statements that cover none of the months already in the pack. */
+export function quietMonths(accounts: readonly PackAccount[], months: string[], year: string): string[] {
+  const ofYear = Array.from({ length: MONTHS_IN_YEAR }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`);
+  return accounts.flatMap(({ statements }) => statements).filter((statement) => !months.some((month) => coversMonth(statement, month)))
+    .flatMap((statement) => ofYear.filter((month) => coversMonth(statement, month)));
 }
 
 function joined(ranges: DateRange[]): DateRange[] {

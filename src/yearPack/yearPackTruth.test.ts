@@ -4,10 +4,13 @@ import { LineKind } from '../bank/LineKind';
 import { ProofKind } from '../bank/ProofKind';
 import { addExpense } from '../expenses/expenseFolder';
 import { expenseInput } from '../testing/expenseFixtures';
+import { markBillPaid } from '../bills/billProof';
+import { markPaid } from '../paymentStatus';
 import { csvRows, openPack } from '../testing/openPack';
 import {
-  addOldBill, BILL_DIR, BILL_LINE, GAP_LINE, INCOME_LINE, MAIN_ACCOUNT, OLD_BILL_DIR, packLine, saveLines, SECOND_ACCOUNT, textBytes, yearStorage,
+  addOldBill, AFTER_YEAR, BILL_DIR, BILL_LINE, GAP_LINE, INCOME_LINE, MAIN_ACCOUNT, OLD_BILL_DIR, packLine, saveLines, SECOND_ACCOUNT, textBytes, yearStorage,
 } from '../testing/yearPackFixtures';
+import { yearPackPreview } from './yearPack';
 
 const OLD_BILL_LINE = { ...GAP_LINE, proof: { kind: ProofKind.Bill, ref: OLD_BILL_DIR, files: [`${OLD_BILL_DIR}/bill.pdf`] } };
 
@@ -129,7 +132,7 @@ describe('exportYearPack files', () => {
 
     const { missingFiles, gapCount } = await openPack(storage);
 
-    expect({ missingFiles, gapCount }).toEqual({ missingFiles: [path], gapCount: 2 });
+    expect({ missingFiles, gapCount }).toEqual({ missingFiles: [path], gapCount: 3 });
   });
 
   it.each([
@@ -143,5 +146,74 @@ describe('exportYearPack files', () => {
     const path = `undated-statements/${account}/export.xlsx`;
     expect({ content: text(path), named: rows.filter((row) => row.row === 'undated-statement').map((row) => [row.account, row.files]) })
       .toEqual({ content: 'xlsx undated', named: [[account, path]] });
+  });
+});
+
+describe('exportYearPack payments the bank does not show', () => {
+  it('AC-05 with an invoice and a bill marked paid and no bank line, says the bank has not shown them', async () => {
+    const storage = await yearStorage();
+    await saveLines(storage, MAIN_ACCOUNT, [GAP_LINE]);
+    await saveLines(storage, SECOND_ACCOUNT, []);
+    await markPaid(storage, '2026-001', '2026-12-14');
+    await markBillPaid(storage, BILL_DIR, '2026-12-15');
+
+    const { rows } = await openPack(storage);
+
+    const noteOf = (document: string): unknown => rows.find((row) => row.document === document)?.note;
+    expect({ paid: noteOf('2026-001'), bill: noteOf('77'), unpaid: noteOf('2026-002') })
+      .toEqual({ paid: 'marked paid on 2026-12-14, not seen in the bank', bill: 'marked paid on 2026-12-15, not seen in the bank', unpaid: null });
+  });
+
+  it('AC-05 with an invoice marked paid and a bank line in the next year, gives the bank date and no note', async () => {
+    const storage = await yearStorage();
+    await saveLines(storage, MAIN_ACCOUNT, [{ ...INCOME_LINE, date: '2027-01-05' }, GAP_LINE]);
+
+    const { rows } = await openPack(storage);
+
+    const row = rows.find((candidate) => candidate.document === '2026-001');
+    expect([row?.payment_date, row?.note]).toEqual(['2027-01-05', null]);
+  });
+
+  it('AC-08 with the payment status of an invoice broken, saves the pack and names the status file', async () => {
+    const storage = await yearStorage();
+    await storage.replace('invoices/2026/2026-001/status.json', '{broken');
+
+    const { missingFiles, names } = await openPack(storage);
+
+    expect({ missingFiles, pdf: names.includes('2026-11/sales/2026-001.pdf') }).toEqual({ missingFiles: ['invoices/2026/2026-001/status.json'], pdf: true });
+  });
+});
+
+describe('year pack numbers before saving', () => {
+  it('AC-06 with a file gone, the preview counts and names it as the saved pack does', async () => {
+    const storage = await yearStorage();
+    await storage.remove(`${BILL_DIR}/bill.pdf`);
+
+    const { gapCount, missingFiles } = await yearPackPreview(storage, '2026', AFTER_YEAR);
+
+    const saved = await openPack(storage);
+    expect({ gapCount, missingFiles, saved: [saved.gapCount, saved.missingFiles] })
+      .toEqual({ gapCount: 2, missingFiles: [`${BILL_DIR}/bill.pdf`], saved: [2, [`${BILL_DIR}/bill.pdf`]] });
+  });
+
+  it('AC-09 with dates no statement covers, keeps them out of the gap count', async () => {
+    const storage = await yearStorage();
+    await storage.remove(`bank/${MAIN_ACCOUNT}/statements.json`);
+
+    const { gapCount, coverage } = await yearPackPreview(storage, '2026', AFTER_YEAR);
+
+    expect({ gapCount, uncovered: coverage[0]?.uncovered.length }).toEqual({ gapCount: 1, uncovered: 2 });
+  });
+
+  it.each([
+    ['cut off', '[{"date":'], ['not a list', '{}'], ['a line with no amount', '[{"key":"a","date":"2026-10-09"}]'],
+  ])('AC-06 with a ledger that is %s, stops and names the file instead of leaving its bank lines out', async (_case, content) => {
+    const storage = await yearStorage();
+    const path = `bank/${MAIN_ACCOUNT}/lines.json`;
+    await storage.replace(path, content);
+
+    const exporting = openPack(storage);
+
+    await expect(exporting).rejects.toThrow(path);
   });
 });

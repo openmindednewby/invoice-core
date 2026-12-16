@@ -108,3 +108,20 @@ describe('importStatement', () => {
     expect({ added: again.added, stored: (await readLedger(storage, TEST_ACCOUNT)).length }).toEqual({ added: 1, stored: 3 });
   });
 });
+
+describe('importStatement import date', () => {
+  it('with two imports, keeps the day of the latest import of each statement file', async () => {
+    const storage = createMemoryStorage();
+    const october = parseBocRows(bocRows());
+    const longer = parseBocRows(bocRows(undefined, '01/10/2026 - 31/12/2026'));
+    await importStatement(storage, october, { ...OPTIONS, now: () => new Date('2026-11-02T09:00:00Z') });
+    await importStatement(storage, longer, { ...OPTIONS, now: () => new Date('2026-11-25T09:00:00Z') });
+
+    await importStatement(storage, october, { ...OPTIONS, now: () => new Date('2026-12-01T09:00:00Z') });
+
+    expect(JSON.parse(String(await storage.readText(`bank/${TEST_ACCOUNT}/statements.json`)))).toEqual([
+      { file: `bank/statements/${TEST_ACCOUNT}/2026-10-01_2026-12-31.xlsx`, importedOn: '2026-11-25' },
+      { file: `bank/statements/${TEST_ACCOUNT}/2026-10-01_2026-10-31.xlsx`, importedOn: '2026-12-01' },
+    ]);
+  });
+});

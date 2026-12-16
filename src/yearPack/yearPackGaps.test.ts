@@ -84,7 +84,7 @@ describe('exportYearPack gaps', () => {
 
     const { missingFiles, gapCount, text } = await openPack(storage);
 
-    expect({ missingFiles, gapCount, inMonth: text('2026-10/missing.csv').includes(`${ref}/receipt/a.pdf`) }).toEqual({ missingFiles: [`${ref}/receipt/a.pdf`], gapCount: 1, inMonth: true });
+    expect({ missingFiles, gapCount, inMonth: text('2026-10/missing.csv').includes(`${ref}/receipt/a.pdf`) }).toEqual({ missingFiles: [`${ref}/receipt/a.pdf`], gapCount: 2, inMonth: true });
   });
 });
 

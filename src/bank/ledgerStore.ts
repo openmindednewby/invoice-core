@@ -1,26 +1,27 @@
-import { isOsFile, toJson } from '../folder';
+import { isOsFile, readJsonList, toJson } from '../folder';
 import { readIssued } from '../issue';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
+import { withoutDates } from './autoClass';
 import type { LedgerLine } from './bankLine';
 import { BANK_DIR, bankLock, ledgerPath, STATEMENTS } from './bankPaths';
 import { ClassSource } from './ClassSource';
 
-/** The stored lines of one account, newest first; empty before the first import. */
+/** The stored lines of one account, newest first; none before the first import, an error for a damaged file. */
 export async function readLedger(storage: InvoiceStorage, account: string): Promise<LedgerLine[]> {
-  const saved = await storage.readText(ledgerPath(account));
-  if (saved === null) {
-    return [];
-  }
-  const parsed: unknown = JSON.parse(saved);
-  return Array.isArray(parsed) ? withIssued(storage, (parsed as StoredLine[]).map(withWhy)) : [];
+  return withIssued(storage, (await readJsonList(storage, ledgerPath(account), isStoredLine)).map(withWhy));
 }
 
 type StoredLine = Omit<LedgerLine, 'why' | 'invoiceNumbers'> & Partial<Pick<LedgerLine, 'why' | 'invoiceNumbers'>>;
 
+function isStoredLine(value: unknown): value is StoredLine {
+  const raw = typeof value === 'object' && value !== null ? (value as Partial<StoredLine>) : {};
+  return typeof raw.key === 'string' && typeof raw.date === 'string' && typeof raw.description === 'string' && Number.isFinite(raw.amountCents);
+}
+
 function withWhy(line: StoredLine): LedgerLine {
   const why = line.why ?? { source: line.needsReview ? ClassSource.None : ClassSource.Manual, match: null };
-  return { ...line, why, invoiceNumbers: line.invoiceNumbers ?? [] };
+  return { ...line, why, invoiceNumbers: withoutDates(line.invoiceNumbers ?? [], line.description) };
 }
 
 async function withIssued(storage: InvoiceStorage, lines: LedgerLine[]): Promise<LedgerLine[]> {

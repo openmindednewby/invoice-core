@@ -49,7 +49,7 @@ function firstLines(lines: PackLine[]): Map<PackDocument, PackLine> {
 }
 
 function lineRow(packLine: PackLine, year: string, firstLineOf: Map<PackDocument, PackLine>, names: Map<string, string>): SummaryRow {
-  const { line, documents, notFound } = packLine;
+  const { line, documents, notFound, files } = packLine;
   const ofYear = documents.filter(({ date }) => yearOf(date) === year);
   const numbers = documents.map(({ number, date }) => (yearOf(date) === year ? number : `${number} (${yearOf(date)})`));
   return {
@@ -57,16 +57,18 @@ function lineRow(packLine: PackLine, year: string, firstLineOf: Map<PackDocument
     category: line.category === null ? null : (names.get(line.category) ?? line.category), amount_in_account_currency: amountCell(line.amountCents),
     document: list([...numbers, ...notFound.map((ref) => `${ref} (not found)`)]), ...documentCells(documents),
     ...amountCells(ofYear.filter((document) => firstLineOf.get(document) === packLine)),
-    payment_date: documents.length === 0 ? null : line.date, files: list(line.proof?.files ?? []),
+    payment_date: documents.length === 0 ? null : line.date, files: list(files),
     note: list(ofYear.filter((document) => firstLineOf.get(document) !== packLine).map(({ number }) => `amounts of ${number} are on an earlier line`)),
   };
 }
 
 function documentRow(document: PackDocument, data: PackData, names: Map<string, string>): SummaryRow {
   const payments = data.linesOfOtherYears.filter(({ documents }) => documents.includes(document)).map(({ line }) => line.date);
+  const unseen = payments.length === 0 && document.paidOn !== null;
   return {
     row: 'document', kind: document.kind, category: document.category === null ? null : (names.get(document.category) ?? document.category),
     document: document.number, ...documentCells([document]), ...amountCells([document]), payment_date: list(payments), files: list(document.files.map(({ to }) => to)),
+    note: unseen ? `marked paid on ${document.paidOn ?? ''}, not seen in the bank` : null,
   };
 }
 

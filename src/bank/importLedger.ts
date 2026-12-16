@@ -7,6 +7,7 @@ import { classifyLine } from './classify';
 import { readLedger, saveLedger } from './ledgerStore';
 import { readPayeeRules } from './payeeRules';
 import { linkPaidBills } from './proof';
+import { recordStatementImport } from './statementImports';
 
 export { readLedger } from './ledgerStore';
 
@@ -15,11 +16,13 @@ const HASH_PRIME = 0x01000193;
 const HASH_HEX = 16;
 const HASH_LENGTH = 8;
 const DEFAULT_EXTENSION = 'xlsx';
+const DATE_LENGTH = 10;
 
 export interface ImportOptions {
   fileName: string;
   bytes: Uint8Array | null;
   directors: string[];
+  now?: () => Date;
 }
 
 export interface ImportResult {
@@ -121,6 +124,7 @@ export async function importStatement(storage: InvoiceStorage, statement: BocSta
   }
   const statementFile = statementPath(statement, options.fileName);
   await keepStatement(storage, statementFile, options.bytes);
+  const importedOn = (options.now ?? ((): Date => new Date()))().toISOString().slice(0, DATE_LENGTH);
   const context = { directors: options.directors, rules: await readPayeeRules(storage) };
   return storage.withLock(bankLock(account), async () => {
     const existing = await readLedger(storage, account);
@@ -128,6 +132,7 @@ export async function importStatement(storage: InvoiceStorage, statement: BocSta
       .map(({ key, line }): LedgerLine => ({ ...line, ...classifyLine(line, context), key, account, proof: null, statementFile }));
     const added = await linkPaidBills(storage, fresh);
     await saveLedger(storage, account, [...existing, ...added].sort((a, b) => b.date.localeCompare(a.date)));
+    await recordStatementImport(storage, account, { file: statementFile, importedOn });
     return { added: added.length, alreadyImported: statement.lines.length - added.length, lines: added, statementFile };
   });
 }

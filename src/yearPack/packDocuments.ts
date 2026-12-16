@@ -12,6 +12,8 @@ import { INVOICE_CURRENCY, signedTotals } from '../exportCsv';
 import { pdfPath } from '../folder';
 import type { InvoiceKind } from '../InvoiceKind';
 import { listReadableIssued } from '../issue';
+import { readPaymentStatus } from '../paymentStatus';
+import { statusPath } from '../statusFile';
 import type { InvoiceStorage } from '../storage';
 import type { InvoiceRecord } from '../types';
 import { isRealDate } from '../validate';
@@ -33,6 +35,7 @@ export interface PackDocument {
   reclaimableVatCents: number | null;
   notSubjectToVatCents: number | null;
   totalCents: number;
+  paidOn: string | null;
   files: FileCopy[];
 }
 
@@ -60,11 +63,21 @@ function purchaseFiles(dir: string, date: string, names: string[]): FileCopy[] {
   return names.map((name) => ({ from: `${dir}/${name}`, to: `${monthOf(date)}/purchases/${folderName(dir)}/${name}` }));
 }
 
-function ofInvoice(record: InvoiceRecord): PackDocument {
+interface PaidRecord {
+  record: InvoiceRecord;
+  paidOn: string | null;
+  brokenStatus: string[];
+}
+
+async function withPayment(storage: InvoiceStorage, record: InvoiceRecord): Promise<PaidRecord> {
+  return readPaymentStatus(storage, record.number).then(({ paidOn }) => ({ record, paidOn, brokenStatus: [] }), () => ({ record, paidOn: null, brokenStatus: [statusPath(record.number)] }));
+}
+
+function ofInvoice({ record, paidOn }: PaidRecord): PackDocument {
   const { number, kind, client, request } = record;
   return {
     key: documentKey(ProofKind.Invoice, number), kind, number, party: client.name, category: null, date: request.date, currency: INVOICE_CURRENCY,
-    ...signedTotals(record), reclaimableVatCents: null, notSubjectToVatCents: null, files: [{ from: pdfPath(number), to: `${monthOf(request.date)}/sales/${number}.pdf` }],
+    ...signedTotals(record), reclaimableVatCents: null, notSubjectToVatCents: null, paidOn, files: [{ from: pdfPath(number), to: `${monthOf(request.date)}/sales/${number}.pdf` }],
   };
 }
 
@@ -74,7 +87,7 @@ function ofBill(bill: Bill): PackDocument {
     ? { netCents: null, vatCents: null, reclaimableVatCents: null, notSubjectToVatCents: null }
     : { netCents: bill.netCents, vatCents: bill.vatCents, reclaimableVatCents: billReclaimable(bill), notSubjectToVatCents: bill.notSubjectToVatCents };
   return {
-    key: documentKey(ProofKind.Bill, dir), kind: ProofKind.Bill, number, party: supplier, category: null, date: issueDate, currency, ...split, totalCents,
+    key: documentKey(ProofKind.Bill, dir), kind: ProofKind.Bill, number, party: supplier, category: null, date: issueDate, currency, ...split, totalCents, paidOn: bill.paidOn,
     files: purchaseFiles(dir, issueDate, [BILL_PDF, ...bill.proofFiles.map((name) => `${PROOF_DIR}/${name}`)]),
   };
 }
@@ -83,7 +96,7 @@ function ofExpense(expense: Expense): PackDocument {
   const { dir, supplier, category, date, currency, netCents, totalCents } = expense;
   return {
     key: documentKey(ProofKind.Expense, dir), kind: ProofKind.Expense, number: folderName(dir), party: supplier, category, date, currency, netCents,
-    vatCents: expense.vatRate === null && expense.vatCents === 0 ? null : expense.vatCents, reclaimableVatCents: expenseReclaimable(expense), notSubjectToVatCents: 0, totalCents,
+    vatCents: expense.vatRate === null && expense.vatCents === 0 ? null : expense.vatCents, reclaimableVatCents: expenseReclaimable(expense), notSubjectToVatCents: 0, totalCents, paidOn: null,
     files: purchaseFiles(dir, date, expense.receiptFiles.map((name) => `${RECEIPT_DIR}/${name}`)),
   };
 }
@@ -91,15 +104,16 @@ function ofExpense(expense: Expense): PackDocument {
 /** Every issued invoice, credit note, bill and expense, oldest first, and the records that cannot be read. */
 export async function loadDocuments(storage: InvoiceStorage): Promise<PackDocuments> {
   const [issued, bills, expenses] = await Promise.all([listReadableIssued(storage), listBills(storage), listExpenses(storage)]);
+  const invoices = await Promise.all(issued.records.map((record) => withPayment(storage, record)));
   const undatedBills = bills.bills.filter((bill) => !isRealDate(bill.issueDate)).map((bill) => bill.dir);
   const undatedExpenses = expenses.expenses.filter((expense) => !isRealDate(expense.date)).map((expense) => expense.dir);
-  const documents = [...issued.records.map(ofInvoice), ...bills.bills.map(ofBill), ...expenses.expenses.map(ofExpense)]
+  const documents = [...invoices.map(ofInvoice), ...bills.bills.map(ofBill), ...expenses.expenses.map(ofExpense)]
     .filter((document) => isRealDate(document.date))
     .sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
   return {
     documents,
     unreadable: [
-      ...issued.unreadable,
+      ...issued.unreadable, ...invoices.flatMap(({ brokenStatus }) => brokenStatus),
       ...[...bills.broken, ...undatedBills].map((dir) => `${dir}/${BILL_JSON}`), ...[...expenses.broken, ...undatedExpenses].map((dir) => `${dir}/${EXPENSE_JSON}`),
     ],
   };

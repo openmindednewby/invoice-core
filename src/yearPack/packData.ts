@@ -6,7 +6,7 @@ import { assertNotLegacy } from '../folder';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
 import { isRealDate } from '../validate';
-import { coverageOf, loadAccounts } from './packBank';
+import { coverageOf, loadAccounts, quietMonths } from './packBank';
 import type { PackAccount, StatementCoverage } from './packBank';
 import { documentKey, loadDocuments, monthOf, yearOf } from './packDocuments';
 import type { PackDocument } from './packDocuments';
@@ -18,6 +18,7 @@ export interface PackLine {
   accountFolder: string;
   documents: PackDocument[];
   notFound: string[];
+  files: string[];
   filesToCheck: string[];
 }
 
@@ -39,21 +40,23 @@ function refsOf(line: LedgerLine): DocumentRef[] {
   return [...new Set(line.invoiceNumbers)].map((ref) => ({ kind: ProofKind.Invoice, ref }));
 }
 
-function liveProof([first]: DocumentRef[], documents: PackDocument[], year: string): ProofLink | null {
-  if (first === undefined || documents.length === 0) {
-    return null;
-  }
-  const files = documents.flatMap(({ date, files: copies }) => copies.map(({ to }) => (yearOf(date) === year ? to : `in the ${yearOf(date)} pack`)));
-  return { kind: first.kind, ref: first.ref, files: [...new Set(files)] };
+function filesOf(documents: PackDocument[], year: string): string[] {
+  return [...new Set(documents.flatMap(({ date, files }) => files.map(({ to }) => (yearOf(date) === year ? to : `in the ${yearOf(date)} pack`))))];
+}
+
+function liveProof({ proof }: LedgerLine, [first]: DocumentRef[], notFound: string[], files: string[]): ProofLink | null {
+  const linkHolds = proof !== null && !notFound.includes(proof.ref);
+  return first === undefined || !(linkHolds || notFound.length === 0) ? null : { kind: first.kind, ref: first.ref, files };
 }
 
 function packLine(line: LedgerLine, accountFolder: string, byKey: Map<string, PackDocument>, year: string): PackLine {
   const refs = refsOf(line);
   const documents = refs.flatMap(({ kind, ref }) => byKey.get(documentKey(kind, ref)) ?? []);
-  const ofOtherYears = documents.filter(({ date }) => yearOf(date) !== year).flatMap(({ files }) => files.map(({ from }) => from));
+  const notFound = refs.filter(({ kind, ref }) => !byKey.has(documentKey(kind, ref))).map(({ ref }) => ref);
+  const files = filesOf(documents, year);
+  const ofOtherYears = documents.filter(({ date }) => yearOf(date) !== year).flatMap((document) => document.files.map(({ from }) => from));
   return {
-    line: { ...line, invoiceNumbers: paysNamedInvoices(line) ? line.invoiceNumbers : [], proof: liveProof(refs, documents, year) }, accountFolder, documents,
-    notFound: refs.filter(({ kind, ref }) => !byKey.has(documentKey(kind, ref))).map(({ ref }) => ref),
+    line: { ...line, invoiceNumbers: paysNamedInvoices(line) ? line.invoiceNumbers : [], proof: liveProof(line, refs, notFound, files) }, accountFolder, documents, notFound, files,
     filesToCheck: documents.length === 0 ? (line.proof?.files ?? []) : ofOtherYears,
   };
 }
@@ -75,7 +78,8 @@ export async function loadPackData(storage: InvoiceStorage, year: string, today:
     .sort((a, b) => a.line.date.localeCompare(b.line.date));
   const documents = all.filter(({ date }) => yearOf(date) === year);
   const lines = allLines.filter(({ line }) => yearOf(line.date) === year);
-  const months = new Set([...documents.map(({ date }) => monthOf(date)), ...lines.map(({ line }) => monthOf(line.date))]);
+  const active = [...documents.map(({ date }) => monthOf(date)), ...lines.map(({ line }) => monthOf(line.date))];
+  const months = new Set([...active, ...quietMonths(accounts, active, year)]);
   return {
     year, accounts, coverage: coverageOf(accounts, year, today), documents, lines, months: [...months].sort((a, b) => a.localeCompare(b)),
     linesOfOtherYears: allLines.filter(({ line }) => yearOf(line.date) !== year), unreadable: unreadable.filter((path) => path.includes(`/${year}/`)),

@@ -25,12 +25,20 @@ const UNDATED_DIR = 'undated-statements';
 
 export interface YearPackPreview {
   gapCount: number;
+  missingFiles: string[];
   coverage: StatementCoverage[];
 }
 
 export interface YearPackZip {
   fileName: string;
   bytes: Uint8Array;
+  gapCount: number;
+  missingFiles: string[];
+}
+
+interface PackContent {
+  data: PackData;
+  entries: ZipEntry[];
   gapCount: number;
   missingFiles: string[];
 }
@@ -76,14 +84,7 @@ function undatedCopies(accounts: PackAccount[]): Array<FileCopy & { account: str
   return accounts.flatMap(({ account, folder, undated }) => undated.map((path) => ({ account, from: path, to: `${UNDATED_DIR}/${folder}/${folderName(path)}` })));
 }
 
-/** What the screen shows before saving: the number of gaps and the dates the statements cover up to today. */
-export async function yearPackPreview(storage: InvoiceStorage, year: string, today: string): Promise<YearPackPreview> {
-  const data = await loadPackData(storage, year, today);
-  return { gapCount: gapsOf(data).length, coverage: data.coverage };
-}
-
-/** One year's documents, bank lines and statements as a zip with a folder per month and a summary. */
-export async function exportYearPack(storage: InvoiceStorage, year: string, today: string): Promise<YearPackZip> {
+async function packContent(storage: InvoiceStorage, year: string, today: string): Promise<PackContent> {
   const data = await loadPackData(storage, year, today);
   const categories = await readCategories(storage);
   const months = await Promise.all(data.months.map((month) => monthFolder(storage, data, month, categories)));
@@ -92,7 +93,18 @@ export async function exportYearPack(storage: InvoiceStorage, year: string, toda
   const missingFiles = [...new Set([...months.flatMap(({ missing }) => missing), ...undated.missing, ...data.unreadable])];
   const summary = { path: `summary-${year}.xlsx`, bytes: summaryXlsx(data, categories, missingFiles, undatedFiles.map(({ account, to }) => ({ account, path: to }))) };
   return {
-    fileName: `year-pack-${year}.zip`, bytes: createZip([summary, ...months.flatMap(({ entries }) => entries), ...undated.entries]),
-    gapCount: gapsOf(data).length, missingFiles,
+    data, entries: [summary, ...months.flatMap(({ entries }) => entries), ...undated.entries], gapCount: gapsOf(data).length + missingFiles.length, missingFiles,
   };
+}
+
+/** What the screen shows before saving: the gaps the pack will name, the missing files and the covered dates. */
+export async function yearPackPreview(storage: InvoiceStorage, year: string, today: string): Promise<YearPackPreview> {
+  const { data, gapCount, missingFiles } = await packContent(storage, year, today);
+  return { gapCount, missingFiles, coverage: data.coverage };
+}
+
+/** One year's documents, bank lines and statements as a zip with a folder per month and a summary. */
+export async function exportYearPack(storage: InvoiceStorage, year: string, today: string): Promise<YearPackZip> {
+  const { entries, gapCount, missingFiles } = await packContent(storage, year, today);
+  return { fileName: `year-pack-${year}.zip`, bytes: createZip(entries), gapCount, missingFiles };
 }

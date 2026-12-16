@@ -59,6 +59,16 @@ describe('classifyLine bank types', () => {
     });
   });
 
+  it.each([
+    ['INVOICE 2026-001 DATED 2026-11-06', ['2026-001']], ['INVOICE OF 2026-11-06', []], ['INVOICES 2026-001-2026-002', ['2026-001', '2026-002']], ['INVOICE 2026-11', ['2026-11']],
+  ])('with "%s", reads the invoice numbers and not the date', (text, numbers) => {
+    const line = syntheticLine(`INWARD by SAMPLE CLIENT LTD>${text}`, INWARD, 120000);
+
+    const result = classifyLine(line, NO_CONTEXT);
+
+    expect(result.invoiceNumbers).toEqual(numbers);
+  });
+
   it('with a 1bank digipass debit, is a bank fee in bank charges', () => {
     const line = syntheticLine('1Bank Call Centre - Debit Advice Digipass', OTHER_DEBIT, -1000);
 

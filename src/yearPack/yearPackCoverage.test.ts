@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { openPack } from '../testing/openPack';
 import {
-  AFTER_YEAR, BILL_LINE, FEE_LINE, GAP_LINE, INCOME_LINE, MAIN_ACCOUNT, MAIN_DECEMBER, saveLines, SECOND_ACCOUNT, SECOND_DECEMBER, textBytes, yearStorage,
+  AFTER_YEAR, BILL_LINE, FEE_LINE, GAP_LINE, INCOME_LINE, MAIN_ACCOUNT, MAIN_AUTUMN, MAIN_DECEMBER, saveImports, saveLines, SECOND_ACCOUNT, SECOND_DECEMBER, textBytes, yearStorage,
 } from '../testing/yearPackFixtures';
 import { yearPackPreview } from './yearPack';
 
@@ -22,7 +22,9 @@ describe('yearPackPreview coverage', () => {
     const storage = await yearStorage();
     await storage.remove(MAIN_DECEMBER);
     await saveLines(storage, MAIN_ACCOUNT, [GAP_LINE]);
-    await storage.writeNew(`bank/statements/${MAIN_ACCOUNT}/2026-12-15_2027-01-31.xlsx`, textBytes('xlsx'));
+    const overNewYear = `bank/statements/${MAIN_ACCOUNT}/2026-12-15_2027-01-31.xlsx`;
+    await storage.writeNew(overNewYear, textBytes('xlsx'));
+    await saveImports(storage, MAIN_ACCOUNT, [MAIN_AUTUMN, overNewYear]);
 
     const { coverage } = await yearPackPreview(storage, '2026', AFTER_YEAR);
 
@@ -42,13 +44,13 @@ describe('yearPackPreview coverage', () => {
     expect(coverage[1]?.ranges).toEqual([{ from: '2026-12-02', to: '2026-12-10' }]);
   });
 
-  it('AC-09 with a statement that ends after today, claims no day after its last bank line', async () => {
+  it('AC-09 with a statement imported today that ends later, claims no day after today', async () => {
     const storage = await yearStorage();
 
     const { coverage } = await yearPackPreview(storage, '2026', '2026-12-16');
 
     expect(coverage[0]).toEqual({
-      account: MAIN_ACCOUNT, ranges: [{ from: '2026-10-01', to: '2026-12-03' }], uncovered: [{ from: '2026-12-04', to: '2026-12-16' }], lastLineDate: '2026-12-03',
+      account: MAIN_ACCOUNT, ranges: [{ from: '2026-10-01', to: '2026-12-16' }], uncovered: [], lastLineDate: '2026-12-03',
     });
   });
 
@@ -81,6 +83,8 @@ describe('yearPackPreview coverage', () => {
 describe('exportYearPack coverage', () => {
   it('AC-09 with dates no statement covers, states them and the last bank line of each account in the summary', async () => {
     const storage = await yearStorage();
+    await saveImports(storage, MAIN_ACCOUNT, [MAIN_AUTUMN, MAIN_DECEMBER], '2026-12-03');
+    await saveImports(storage, SECOND_ACCOUNT, [SECOND_DECEMBER], '2026-12-10');
 
     const { rows } = await openPack(storage, '2026', '2026-12-16');
 

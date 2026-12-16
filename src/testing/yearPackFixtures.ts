@@ -44,6 +44,11 @@ export function saveLines(storage: InvoiceStorage, account: string, lines: Ledge
   return storage.replace(ledgerPath(account), JSON.stringify(lines));
 }
 
+/** Records the day each statement file was imported. */
+export function saveImports(storage: InvoiceStorage, account: string, files: string[], importedOn = '2027-01-05'): Promise<void> {
+  return storage.replace(`bank/${account}/statements.json`, JSON.stringify(files.map((file) => ({ file, importedOn }))));
+}
+
 export const GAP_LINE = packLine({ date: '2026-10-09', kind: LineKind.Expense, amountCents: -700, category: 'meals-and-entertainment' });
 export const FEE_LINE = packLine({ date: '2026-10-30', kind: LineKind.BankFee, amountCents: -1500 });
 export const INCOME_LINE = packLine(
@@ -85,6 +90,8 @@ export async function yearStorage(): Promise<InvoiceStorage> {
   await addPurchases(storage);
   await saveLines(storage, MAIN_ACCOUNT, [INCOME_LINE, FEE_LINE, GAP_LINE]);
   await saveLines(storage, SECOND_ACCOUNT, [BILL_LINE]);
+  await saveImports(storage, MAIN_ACCOUNT, [MAIN_AUTUMN, MAIN_DECEMBER]);
+  await saveImports(storage, SECOND_ACCOUNT, [SECOND_DECEMBER]);
   for (const path of [MAIN_AUTUMN, MAIN_DECEMBER, SECOND_DECEMBER]) {
     await storage.writeNew(path, textBytes(`xlsx ${path}`));
   }
