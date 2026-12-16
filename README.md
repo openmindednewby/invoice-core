@@ -51,6 +51,10 @@ Invoices number `2030-001`, credit notes `CN-2030-001`, each gap-free per year o
 
 `findFolderConflicts(storage, year)` reports sync-conflict copies, one number written twice and unreadable records, in both layouts. Issuing refuses while the year holds any and names each path; the user removes the copy. Operating system files are ignored.
 
+## Year pack
+
+`exportYearPack(storage, year)` builds the accountant's zip: a folder per month, `summary-<year>.xlsx`, and a `missing.csv` in each month with gaps. `yearPackPreview(storage, year)` gives the gap count and the dates the statements cover before saving. Replaced invoices and drafts are left out.
+
 ## Payment status
 
 `markPaid`, `markUnpaid` and `readPaymentStatus` use `status.json` only. `paymentStateOf(record, status, today)` gives paid, unpaid or overdue; overdue starts the day after the due date, and no payment terms means never overdue.

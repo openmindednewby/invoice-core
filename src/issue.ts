@@ -14,6 +14,7 @@ import type { InvoiceRecord, InvoiceRequest, IssuedInvoice, ScheduleRef } from '
 import type { RenderInput } from './view';
 
 const RENDER_TIMEOUT_MS = 60000;
+const YEAR_FOLDER = /^\d{4}$/;
 
 function renderWithin(work: Promise<Uint8Array>, timeoutMs: number): Promise<Uint8Array> {
   return rejectWithin(work, timeoutMs, () => new InvoiceError([{ path: 'pdf', message: `rendering did not finish within ${timeoutMs} ms` }]));
@@ -87,6 +88,12 @@ export async function listIssued(storage: InvoiceStorage, year: string): Promise
   const names = (await storage.list(`invoices/${year}`)).filter((name) => NUMBER_SHAPE.test(name) && numberYear(name) === year);
   const present = await Promise.all(names.map(async (name) => ((await storage.readText(recordPath(name))) === null ? null : name)));
   return Promise.all(present.flatMap((name) => name ?? []).map((name) => readInvoice(storage, name)));
+}
+
+/** Lists the issued invoices and credit notes of every year from firstYear on. */
+export async function listAllIssued(storage: InvoiceStorage, firstYear = ''): Promise<InvoiceRecord[]> {
+  const years = (await storage.list('invoices')).filter((name) => YEAR_FOLDER.test(name) && name >= firstYear);
+  return (await Promise.all(years.map((year) => listIssued(storage, year)))).flat();
 }
 
 /** Recreates the missing or empty PDF of an issued record; never replaces a PDF with content. */

@@ -3,9 +3,11 @@ import type { ZipEntry } from '@dloizides/utils/zip';
 
 import { billEntries, billsIn, checkRange } from '../bills/billExport';
 import type { Bill } from '../bills/billFile';
+import { csvText } from '../csvText';
 import { textCell } from '../exportCsv';
 import { centsToAmount } from '../money';
 import type { InvoiceStorage } from '../storage';
+import { copyFiles } from '../zipFiles';
 import { readCategories } from './categories';
 import type { ExpenseCategory } from './categories';
 import { EXPENSE_JSON, RECEIPT_DIR } from './expensePaths';
@@ -13,8 +15,6 @@ import { listExpenses } from './expenseFolder';
 import type { Expense } from './expenseFile';
 import { receiptMissing } from './expenseReceipt';
 
-const BOM = '﻿';
-const NEWLINE = '\r\n';
 const HEADER = [
   'kind', 'date', 'supplier', 'supplier_vat', 'number', 'category', 'description', 'currency', 'net', 'vat', 'vat_rate', 'reclaimable_vat',
   'not_subject_to_vat', 'total', 'status', 'paid_on', 'paid_from', 'paid_back_on', 'files',
@@ -60,13 +60,12 @@ function expenseRow(expense: Expense, names: Map<string, string>): CostRow {
 export function costsCsv(bills: Bill[], expenses: Expense[], categories: ExpenseCategory[]): string {
   const names = new Map(categories.map((category) => [category.id, category.name]));
   const rows = [...bills.map(billRow), ...expenses.map((expense) => expenseRow(expense, names))].sort((a, b) => a.date.localeCompare(b.date));
-  return `${BOM}${[HEADER.join(','), ...rows.map((row) => row.line)].join(NEWLINE)}${NEWLINE}`;
+  return csvText(HEADER, rows.map((row) => row.line));
 }
 
 async function expenseEntries(storage: InvoiceStorage, expense: Expense): Promise<ZipEntry[]> {
-  const names = [EXPENSE_JSON, ...expense.receiptFiles.map((name) => `${RECEIPT_DIR}/${name}`)];
-  const files = await Promise.all(names.map(async (name) => ({ path: `${expense.dir}/${name}`, bytes: await storage.readBytes(`${expense.dir}/${name}`) })));
-  return files.flatMap((file) => (file.bytes === null ? [] : [{ path: file.path, bytes: file.bytes }]));
+  const paths = [EXPENSE_JSON, ...expense.receiptFiles.map((name) => `${RECEIPT_DIR}/${name}`)].map((name) => `${expense.dir}/${name}`);
+  return (await copyFiles(storage, paths.map((path) => ({ from: path, to: path })))).entries;
 }
 
 /** Every bill and expense dated from..to (inclusive) with their files, plus the joined CSV, as one zip. */

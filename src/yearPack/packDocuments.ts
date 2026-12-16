@@ -1,0 +1,94 @@
+import { ProofKind } from '../bank/ProofKind';
+import { folderName } from '../bills/billExport';
+import { vatSplitMissing } from '../bills/billFile';
+import type { Bill } from '../bills/billFile';
+import { BILL_JSON, BILL_PDF, listBills } from '../bills/billFolder';
+import { PROOF_DIR } from '../bills/billProof';
+import type { Expense } from '../expenses/expenseFile';
+import { listExpenses } from '../expenses/expenseFolder';
+import { EXPENSE_JSON, RECEIPT_DIR } from '../expenses/expensePaths';
+import { INVOICE_CURRENCY, signedTotals } from '../exportCsv';
+import { pdfPath } from '../folder';
+import type { InvoiceKind } from '../InvoiceKind';
+import { listAllIssued } from '../issue';
+import type { InvoiceStorage } from '../storage';
+import type { InvoiceRecord } from '../types';
+import { isRealDate } from '../validate';
+import type { FileCopy } from '../zipFiles';
+
+const MONTH_LENGTH = 7;
+
+export interface PackDocument {
+  key: string;
+  kind: InvoiceKind | ProofKind;
+  number: string;
+  party: string;
+  category: string | null;
+  date: string;
+  currency: string;
+  netCents: number | null;
+  vatCents: number | null;
+  totalCents: number;
+  files: FileCopy[];
+}
+
+export interface PackDocuments {
+  documents: PackDocument[];
+  unreadable: string[];
+}
+
+/** The YYYY-MM month of a YYYY-MM-DD date. */
+export function monthOf(date: string): string {
+  return date.slice(0, MONTH_LENGTH);
+}
+
+/** The key a bank line's link and a document share. */
+export function documentKey(kind: ProofKind, ref: string): string {
+  return `${kind}:${ref}`;
+}
+
+function purchaseFiles(dir: string, date: string, names: string[]): FileCopy[] {
+  return names.map((name) => ({ from: `${dir}/${name}`, to: `${monthOf(date)}/purchases/${folderName(dir)}/${name}` }));
+}
+
+function ofInvoice(record: InvoiceRecord): PackDocument {
+  const { number, kind, client, request } = record;
+  return {
+    key: documentKey(ProofKind.Invoice, number), kind, number, party: client.name, category: null, date: request.date, currency: INVOICE_CURRENCY,
+    ...signedTotals(record), files: [{ from: pdfPath(number), to: `${monthOf(request.date)}/sales/${number}.pdf` }],
+  };
+}
+
+function ofBill(bill: Bill): PackDocument {
+  const { dir, number, supplier, issueDate, currency, totalCents } = bill;
+  const split = vatSplitMissing(bill) ? { netCents: null, vatCents: null } : { netCents: bill.netCents, vatCents: bill.vatCents };
+  return {
+    key: documentKey(ProofKind.Bill, dir), kind: ProofKind.Bill, number, party: supplier, category: null, date: issueDate, currency, ...split, totalCents,
+    files: purchaseFiles(dir, issueDate, [BILL_PDF, ...bill.proofFiles.map((name) => `${PROOF_DIR}/${name}`)]),
+  };
+}
+
+function ofExpense(expense: Expense): PackDocument {
+  const { dir, supplier, category, date, currency, netCents, totalCents } = expense;
+  return {
+    key: documentKey(ProofKind.Expense, dir), kind: ProofKind.Expense, number: folderName(dir), party: supplier, category, date, currency, netCents,
+    vatCents: expense.vatRate === null && expense.vatCents === 0 ? null : expense.vatCents, totalCents,
+    files: purchaseFiles(dir, date, expense.receiptFiles.map((name) => `${RECEIPT_DIR}/${name}`)),
+  };
+}
+
+/** Every issued invoice, credit note, bill and expense, oldest first, and the records that cannot be read. */
+export async function loadDocuments(storage: InvoiceStorage): Promise<PackDocuments> {
+  const [issued, bills, expenses] = await Promise.all([listAllIssued(storage), listBills(storage), listExpenses(storage)]);
+  const undatedBills = bills.bills.filter((bill) => !isRealDate(bill.issueDate)).map((bill) => bill.dir);
+  const undatedExpenses = expenses.expenses.filter((expense) => !isRealDate(expense.date)).map((expense) => expense.dir);
+  const documents = [...issued.map(ofInvoice), ...bills.bills.map(ofBill), ...expenses.expenses.map(ofExpense)]
+    .filter((document) => isRealDate(document.date))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
+  return {
+    documents,
+    unreadable: [
+      ...[...bills.broken, ...undatedBills].map((dir) => `${dir}/${BILL_JSON}`), ...[...expenses.broken, ...undatedExpenses].map((dir) => `${dir}/${EXPENSE_JSON}`),
+    ],
+  };
+}

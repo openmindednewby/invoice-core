@@ -1,20 +1,19 @@
+import { csvText } from './csvText';
 import { assertNotLegacy } from './folder';
 import { listIssued } from './issue';
 import { InvoiceKind } from './InvoiceKind';
 import { centsToAmount } from './money';
 import type { InvoiceStorage } from './storage';
 import { InvoiceError } from './types';
-import type { InvoiceRecord } from './types';
+import type { InvoiceRecord, Totals } from './types';
 
-const BOM = '﻿';
-const NEWLINE = '\r\n';
 const MONTHS_PER_QUARTER = 3;
 const LAST_QUARTER = 4;
 const YEAR = /^\d{4}$/;
 const FORMULA_START = /^[=+\-@\t\r]/;
 const NEEDS_QUOTES = /[",\r\n]/;
 const HEADER = ['number', 'kind', 'date', 'period', 'client', 'client_vat', 'net', 'vat', 'total', 'currency', 'vat_rule', 'credit_for', 'reason'];
-const CURRENCY = 'EUR';
+export const INVOICE_CURRENCY = 'EUR';
 
 /** Quotes a CSV text cell and defuses a leading formula character. */
 export function textCell(value: string): string {
@@ -22,12 +21,24 @@ export function textCell(value: string): string {
   return NEEDS_QUOTES.test(safe) ? `"${safe.split('"').join('""')}"` : safe;
 }
 
+/** The totals of an issued record as the accountant adds them up: a credit note counts as negative. */
+export function signedTotals({ kind, totals }: InvoiceRecord): Totals {
+  const sign = kind === InvoiceKind.CreditNote ? -1 : 1;
+  return { netCents: sign * totals.netCents, vatCents: sign * totals.vatCents, totalCents: sign * totals.totalCents };
+}
+
+/** Refuses a year that is not written YYYY. */
+export function checkYear(year: string): void {
+  if (!YEAR.test(year)) {
+    throw new InvoiceError([{ path: 'year', message: 'must be YYYY' }]);
+  }
+}
+
 function toRow(record: InvoiceRecord): string {
-  const sign = record.kind === InvoiceKind.CreditNote ? -1 : 1;
-  const { netCents, vatCents, totalCents } = record.totals;
+  const { netCents, vatCents, totalCents } = signedTotals(record);
   return [
     record.number, record.kind, record.request.date, record.request.period, textCell(record.client.name), textCell(record.client.vatNumber),
-    centsToAmount(sign * netCents), centsToAmount(sign * vatCents), centsToAmount(sign * totalCents), CURRENCY,
+    centsToAmount(netCents), centsToAmount(vatCents), centsToAmount(totalCents), INVOICE_CURRENCY,
     textCell(record.rule.id), record.creditFor ?? '', textCell(record.reason ?? ''),
   ].join(',');
 }
@@ -46,10 +57,8 @@ export async function exportQuarterCsv(storage: InvoiceStorage, year: string, qu
   if (!Number.isInteger(quarter) || quarter < 1 || quarter > LAST_QUARTER) {
     throw new InvoiceError([{ path: 'quarter', message: 'must be 1, 2, 3 or 4' }]);
   }
-  if (!YEAR.test(year)) {
-    throw new InvoiceError([{ path: 'year', message: 'must be YYYY' }]);
-  }
+  checkYear(year);
   await assertNotLegacy(storage);
   const records = (await listIssued(storage, year)).filter((record) => inQuarter(record, quarter)).sort(byDateThenNumber);
-  return `${BOM}${[HEADER.join(','), ...records.map(toRow)].join(NEWLINE)}${NEWLINE}`;
+  return csvText(HEADER, records.map(toRow));
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Year pack for the accountant (INV-YEARPACK-1 "Year pack for the accountant"), no new dependency:
+  - `exportYearPack(storage, year)` returns `year-pack-<year>.zip`: one folder per month with `sales/`, `purchases/` and `bank/<account>/`, a `missing.csv` where a month has gaps or missing files, and `summary-<year>.xlsx`. Documents go in the month of their own date; the payment date is the date of the linked bank line. Also returns `gapCount` and `missingFiles`.
+  - `yearPackPreview(storage, year)` gives `gapCount` and, per account, the dates of the year the imported statements cover.
+
 ## 0.24.0
 
 - Invoice without period (INV-NOPERIOD-1 "Invoice without period"): optional `Client.periodShownEnabled` (default true); when false the PDF leaves out the "Period / Περίοδος" row in every layout, for invoices and credit notes. `clientShape` refuses a non-boolean value; `InvoiceView.periodShown` carries it.

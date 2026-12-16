@@ -121,6 +121,9 @@ export { linkProof, missingProof, needsProof, proofFiles, proofMissing, unlinkPr
 export { ProofKind } from './bank/ProofKind';
 export { readXlsxRows } from './bank/xlsxRows';
 export type { CellValue } from '@dloizides/utils/xlsx';
+export { exportYearPack, yearPackPreview } from './yearPack/yearPack';
+export type { YearPackPreview, YearPackZip } from './yearPack/yearPack';
+export type { DateRange, StatementCoverage } from './yearPack/packBank';
 export { markNotPaidBack, markPaidBack, payBackTotal, toPayBack } from './expenses/payBack';
 export { addRecurring, endRecurring, listRecurring, runRecurring, skipRecurringMonth } from './expenses/recurring';
 export type { RecurringExpense, RecurringInput } from './expenses/recurring';
