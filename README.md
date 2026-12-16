@@ -27,6 +27,9 @@ schedules/<clientId>-<year>.json          12 months, each a draft until issued
 invoices/<year>/<number>/invoice.json     immutable record
 invoices/<year>/<number>/<number>.pdf     the PDF; never replaced
 invoices/<year>/<number>/status.json      payment date; the only file here that may change
+inbox/<id>/receipt.json                   a collected receipt: state, source, values read, link
+inbox/<id>/original.<ext>                 its file, unchanged; none for a mail to download from the supplier
+bank/personal.json                        earlier kind of each personal line, and the owner's repayments
 ```
 
 `migrateLegacyFolder` moves `<year>/<number>.json` + `.pdf` into `invoices/`, never overwriting. Until then `nextNumber` counts both places.
@@ -54,6 +57,14 @@ Invoices number `2030-001`, credit notes `CN-2030-001`, each gap-free per year o
 ## Year pack
 
 `exportYearPack(storage, year, today)` builds the accountant's zip: a folder per month, `summary-<year>.xlsx`, and a `missing.csv` in each month with gaps. `yearPackPreview(storage, year, today)` gives the gap count and the dates the statements cover and leave open before saving. Replaced invoices and drafts are left out.
+
+## Receipt inbox
+
+`addInboxFiles` keeps receipts in `inbox/` and `matchReceipts` links each one that has exactly one sure bank line; it also runs after every `importStatement`. Pass null for a value that was not read. Show `suggestions` for the rest, and call `matchReceipts` again after `saveReceiptValues`.
+
+## Owner's personal purchases
+
+`markPersonal` takes a purchase off the missing list and adds it to `readOwnerDebt(storage).owedCents`; repayments lower it.
 
 ## Payment status
 

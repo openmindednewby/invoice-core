@@ -15,7 +15,8 @@ export interface ProofFile {
   bytes: Uint8Array;
 }
 
-function extension(name: string): string {
+/** The lower-case extension of a file name, without the dot; empty when it has none. */
+export function extension(name: string): string {
   const dot = name.lastIndexOf('.');
   return dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
 }

@@ -1,0 +1,92 @@
+import type { LedgerLine, LineRef } from '../bank/bankLine';
+import type { ExpenseInput } from '../expenses/expenseFile';
+import type { FieldError } from '../types';
+import type { LinkedBy } from './LinkedBy';
+import type { ReceiptRoute } from './ReceiptRoute';
+import type { ReceiptState } from './ReceiptState';
+import type { SuggestionReason } from './SuggestionReason';
+
+export interface ReceiptValues {
+  date: string | null;
+  amountCents: number | null;
+  currency: string | null;
+  supplier: string | null;
+  supplierVat: string | null;
+  vatCents: number | null;
+  category: string | null;
+}
+
+export interface ReceiptMail {
+  messageId: string;
+  partId: string | null;
+  sender: string;
+  subject: string;
+  date: string;
+}
+
+export interface ReceiptSource {
+  route: ReceiptRoute;
+  mail: ReceiptMail | null;
+}
+
+export interface ReceiptLink extends LineRef {
+  by: LinkedBy;
+  expense: ExpenseInput;
+  expenseDir: string | null;
+  dirsBefore: string[];
+}
+
+export interface InboxReceipt {
+  id: string;
+  state: ReceiptState;
+  addedAt: string;
+  source: ReceiptSource;
+  fileName: string | null;
+  file: string | null;
+  values: ReceiptValues;
+  link: ReceiptLink | null;
+  undoneLines: LineRef[];
+}
+
+export interface IncomingFile {
+  name: string;
+  bytes: Uint8Array;
+  mail: ReceiptMail | null;
+  values: ReceiptValues;
+}
+
+export interface AddedReceipt {
+  receipt: InboxReceipt;
+  isNew: boolean;
+}
+
+export interface InboxList {
+  receipts: InboxReceipt[];
+  broken: string[];
+}
+
+export interface LineSuggestion {
+  line: LedgerLine;
+  reason: SuggestionReason;
+}
+
+export interface ReceiptSuggestions {
+  receiptId: string;
+  lines: LineSuggestion[];
+}
+
+export interface MatchProblem {
+  receiptId: string | null;
+  errors: FieldError[];
+}
+
+export interface MatchResult {
+  linked: InboxReceipt[];
+  suggestions: ReceiptSuggestions[];
+  problems: MatchProblem[];
+}
+
+export interface AddedFiles {
+  added: AddedReceipt[];
+  matching: MatchResult;
+}

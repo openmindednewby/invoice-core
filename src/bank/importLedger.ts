@@ -1,4 +1,6 @@
 import { sameBytes } from '../folder';
+import { matchReceipts } from '../inbox/matching';
+import type { MatchResult } from '../inbox/receipt';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
 import type { BankLine, BocStatement, LedgerLine } from './bankLine';
@@ -30,6 +32,7 @@ export interface ImportResult {
   alreadyImported: number;
   lines: LedgerLine[];
   statementFile: string;
+  matching: MatchResult;
 }
 
 interface KeptStatement {
@@ -129,8 +132,7 @@ async function keepStatement(storage: InvoiceStorage, path: string, bytes: Uint8
   }
 }
 
-/** Adds the statement lines not stored yet, sorted into kinds, and keeps each different original file. */
-export async function importStatement(storage: InvoiceStorage, statement: BocStatement, options: ImportOptions): Promise<ImportResult> {
+async function addStatement(storage: InvoiceStorage, statement: BocStatement, options: ImportOptions): Promise<Omit<ImportResult, 'matching'>> {
   const account = statement.accountNumber;
   if (account === '') {
     throw new InvoiceError([{ path: 'accountNumber', message: 'is missing from the statement' }]);
@@ -150,4 +152,15 @@ export async function importStatement(storage: InvoiceStorage, statement: BocSta
     }
     return { added: added.length, alreadyImported: statement.lines.length - added.length, lines: added, statementFile };
   });
+}
+
+/** Adds the statement lines not stored yet, keeps each different original file, then matches waiting receipts. */
+export async function importStatement(storage: InvoiceStorage, statement: BocStatement, options: ImportOptions): Promise<ImportResult> {
+  const result = await addStatement(storage, statement, options);
+  const matching = await matchReceipts(storage);
+  if (matching.linked.length === 0) {
+    return { ...result, matching };
+  }
+  const stored = new Map((await readLedger(storage, statement.accountNumber)).map((line) => [line.key, line]));
+  return { ...result, lines: result.lines.map((line) => stored.get(line.key) ?? line), matching };
 }

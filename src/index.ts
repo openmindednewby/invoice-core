@@ -117,6 +117,8 @@ export { listBankAccounts, readLedger } from './bank/ledgerStore';
 export { LineKind } from './bank/LineKind';
 export { deletePayeeRule, readPayeeRules, upsertPayeeRule } from './bank/payeeRules';
 export type { PayeeRule } from './bank/payeeRules';
+export { markPersonal, ownerDebtOf, PERSONAL_JSON, readOwnerDebt, recordRepayment, recordRepaymentLine, undoPersonal } from './bank/personal';
+export type { OwnerDebt, Repayment } from './bank/personal';
 export { linkProof, missingProof, needsProof, proofFiles, proofMissing, unlinkProof } from './bank/proof';
 export { ProofKind } from './bank/ProofKind';
 export { readXlsxRows } from './bank/xlsxRows';
@@ -124,6 +126,17 @@ export type { CellValue } from '@dloizides/utils/xlsx';
 export { exportYearPack, yearPackPreview } from './yearPack/yearPack';
 export type { YearPackPreview, YearPackZip } from './yearPack/yearPack';
 export type { DateRange, StatementCoverage } from './yearPack/packBank';
+export { addDownloadMail, addInboxFiles, closeDownload, removeInboxReceipt, saveReceiptValues } from './inbox/inbox';
+export type { InboxOptions } from './inbox/inbox';
+export { LinkedBy } from './inbox/LinkedBy';
+export { linkReceipt, matchReceipts, undoReceiptLink } from './inbox/matching';
+export type {
+  AddedFiles, AddedReceipt, InboxList, InboxReceipt, IncomingFile, LineSuggestion, MatchProblem, MatchResult, ReceiptLink, ReceiptMail, ReceiptSource, ReceiptSuggestions, ReceiptValues,
+} from './inbox/receipt';
+export { ReceiptRoute } from './inbox/ReceiptRoute';
+export { ReceiptState } from './inbox/ReceiptState';
+export { INBOX_DIR, listInbox, readInboxReceipt } from './inbox/receiptStore';
+export { SuggestionReason } from './inbox/SuggestionReason';
 export { markNotPaidBack, markPaidBack, payBackTotal, toPayBack } from './expenses/payBack';
 export { addRecurring, endRecurring, listRecurring, runRecurring, skipRecurringMonth } from './expenses/recurring';
 export type { RecurringExpense, RecurringInput } from './expenses/recurring';

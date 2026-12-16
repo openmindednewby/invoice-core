@@ -1,0 +1,106 @@
+import { checkProofTypes, extension } from '../bills/billProof';
+import { sha256Hex } from '../sendLog';
+import type { InvoiceStorage } from '../storage';
+import { InvoiceError } from '../types';
+import { runMatching } from './matching';
+import type { AddedFiles, AddedReceipt, InboxReceipt, IncomingFile, ReceiptMail, ReceiptValues } from './receipt';
+import { ReceiptRoute } from './ReceiptRoute';
+import { ReceiptState } from './ReceiptState';
+import { INBOX_LOCK, listInbox, readInboxReceipt, receiptDir, requireState, saveReceipt, writeNewReceipt } from './receiptStore';
+import { checkedValues } from './receiptValues';
+
+const FILE = 'file';
+const NOTHING_READ: ReceiptValues = { date: null, amountCents: null, currency: null, supplier: null, supplierVat: null, vatCents: null, category: null };
+
+export interface InboxOptions {
+  now?: () => Date;
+}
+
+function addedAt({ now = (): Date => new Date() }: InboxOptions): string {
+  return now().toISOString();
+}
+
+function checkFiles(files: IncomingFile[]): void {
+  checkProofTypes(files, FILE);
+  const empty = files.find(({ bytes }) => bytes.length === 0);
+  if (empty !== undefined) {
+    throw new InvoiceError([{ path: FILE, message: `${empty.name} is empty` }]);
+  }
+}
+
+function isSamePart(stored: ReceiptMail | null, mail: ReceiptMail | null): boolean {
+  return stored !== null && mail !== null && stored.messageId === mail.messageId && stored.partId === mail.partId;
+}
+
+function findKnown(known: InboxReceipt[], id: string, mail: ReceiptMail | null): InboxReceipt | undefined {
+  return known.find((receipt) => receipt.id === id || isSamePart(receipt.source.mail, mail));
+}
+
+async function addFile(storage: InvoiceStorage, known: InboxReceipt[], { name, bytes, mail, values }: IncomingFile, at: string): Promise<AddedReceipt> {
+  const id = await sha256Hex(bytes);
+  const found = findKnown(known, id, mail);
+  if (found !== undefined) {
+    return { receipt: found, isNew: false };
+  }
+  const file = `${receiptDir(id)}/original.${extension(name)}`;
+  await storage.replace(file, bytes);
+  const receipt = await writeNewReceipt(storage, {
+    id, state: ReceiptState.Waiting, addedAt: at, source: { route: mail === null ? ReceiptRoute.File : ReceiptRoute.Mail, mail }, fileName: name, file, values, link: null, undoneLines: [],
+  });
+  return { receipt, isNew: true };
+}
+
+/** Keeps files in the inbox unchanged, each once, then matches; every file is checked before the first is stored. */
+export async function addInboxFiles(storage: InvoiceStorage, files: IncomingFile[], options: InboxOptions = {}): Promise<AddedFiles> {
+  checkFiles(files);
+  const checked = files.map((file) => ({ ...file, values: checkedValues(file.values) }));
+  return storage.withLock(INBOX_LOCK, async () => {
+    const { receipts: known } = await listInbox(storage);
+    const added: AddedReceipt[] = [];
+    for (const file of checked) {
+      added.push(await addFile(storage, [...known, ...added.map(({ receipt }) => receipt)], file, addedAt(options)));
+    }
+    const matching = await runMatching(storage);
+    const linked = new Map(matching.linked.map((receipt) => [receipt.id, receipt]));
+    return { added: added.map(({ receipt, isNew }) => ({ receipt: linked.get(receipt.id) ?? receipt, isNew })), matching };
+  });
+}
+
+/** Lists a supplier mail that has no file as a document to download from the supplier, once per mail. */
+export function addDownloadMail(storage: InvoiceStorage, mail: ReceiptMail, options: InboxOptions = {}): Promise<AddedReceipt> {
+  return storage.withLock(INBOX_LOCK, async () => {
+    const whole: ReceiptMail = { ...mail, partId: null };
+    const id = await sha256Hex(new TextEncoder().encode(`mail:${mail.messageId}`));
+    const found = findKnown((await listInbox(storage)).receipts, id, whole);
+    if (found !== undefined) {
+      return { receipt: found, isNew: false };
+    }
+    const receipt = await writeNewReceipt(storage, {
+      id, state: ReceiptState.ToDownload, addedAt: addedAt(options), source: { route: ReceiptRoute.Mail, mail: whole }, fileName: null, file: null, values: NOTHING_READ, link: null, undoneLines: [],
+    });
+    return { receipt, isNew: true };
+  });
+}
+
+function change(storage: InvoiceStorage, id: string, from: ReceiptState, changes: Partial<InboxReceipt>): Promise<InboxReceipt> {
+  return storage.withLock(INBOX_LOCK, async () => {
+    const receipt = await readInboxReceipt(storage, id);
+    requireState(receipt, from);
+    return saveReceipt(storage, { ...receipt, ...changes });
+  });
+}
+
+/** Closes a "download from the supplier" mail; it stays in the inbox and never comes back. */
+export function closeDownload(storage: InvoiceStorage, id: string): Promise<InboxReceipt> {
+  return change(storage, id, ReceiptState.ToDownload, { state: ReceiptState.Closed });
+}
+
+/** Replaces the values of a waiting receipt with those the owner confirmed; call matchReceipts after it. */
+export async function saveReceiptValues(storage: InvoiceStorage, id: string, values: ReceiptValues): Promise<InboxReceipt> {
+  return change(storage, id, ReceiptState.Waiting, { values: checkedValues(values) });
+}
+
+/** Takes a waiting receipt off the list; its file and record stay, so it is never added again. */
+export function removeInboxReceipt(storage: InvoiceStorage, id: string): Promise<InboxReceipt> {
+  return change(storage, id, ReceiptState.Waiting, { state: ReceiptState.Removed });
+}

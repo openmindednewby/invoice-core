@@ -5,7 +5,7 @@ import { RECEIPT_DIR } from '../expenses/expensePaths';
 import { invoiceDir, pdfPath } from '../folder';
 import type { InvoiceStorage } from '../storage';
 import type { LedgerLine, LineRef } from './bankLine';
-import { updateLedgerLine } from './ledgerStore';
+import { findLine, updateLedgerLine } from './ledgerStore';
 import { LineKind } from './LineKind';
 import { ProofKind } from './ProofKind';
 
@@ -24,14 +24,30 @@ export async function proofFiles(storage: InvoiceStorage, kind: ProofKind, ref: 
   return (await storage.list(invoiceDir(ref))).includes(`${ref}.pdf`) ? [pdfPath(ref)] : [];
 }
 
+async function withProof(storage: InvoiceStorage, line: LedgerLine, kind: ProofKind, ref: string): Promise<LedgerLine> {
+  return { ...line, proof: { kind, ref, files: await proofFiles(storage, kind, ref) } };
+}
+
 /** Links a line to the expense folder, bill folder or invoice number that proves it. */
 export function linkProof(storage: InvoiceStorage, target: LineRef, kind: ProofKind, ref: string): Promise<LedgerLine> {
-  return updateLedgerLine(storage, target.account, target.key, async (line) => ({ ...line, proof: { kind, ref, files: await proofFiles(storage, kind, ref) } }));
+  return updateLedgerLine(storage, target.account, target.key, (line) => withProof(storage, line, kind, ref));
+}
+
+/** Links a line only while it needs proof and has no link, so a link made meanwhile by hand stays. */
+export function linkOpenLine(storage: InvoiceStorage, target: LineRef, kind: ProofKind, ref: string): Promise<LedgerLine> {
+  return updateLedgerLine(storage, target.account, target.key, (line) => (line.proof === null && needsProof(line) ? withProof(storage, line, kind, ref) : Promise.resolve(line)));
 }
 
 /** Removes a line's proof link. */
 export function unlinkProof(storage: InvoiceStorage, account: string, key: string): Promise<LedgerLine> {
   return updateLedgerLine(storage, account, key, (line) => Promise.resolve({ ...line, proof: null }));
+}
+
+/** Removes a line's link when it is to the given document; another link, or a line that is gone, is left alone. */
+export async function unlinkProofOf(storage: InvoiceStorage, target: LineRef, ref: string): Promise<void> {
+  if ((await findLine(storage, target))?.proof?.ref === ref) {
+    await unlinkProof(storage, target.account, target.key);
+  }
 }
 
 /** Whether a line is an expense, bill payment or income and so needs proof. */
@@ -63,6 +79,6 @@ export async function linkPaidBills(storage: InvoiceStorage, lines: LedgerLine[]
   const { bills } = await listBills(storage);
   return Promise.all(lines.map(async (line) => {
     const bill = bills.find((candidate) => candidate.number === line.billNumber && candidate.totalCents === -line.amountCents);
-    return bill === undefined ? line : { ...line, proof: { kind: ProofKind.Bill, ref: bill.dir, files: await proofFiles(storage, ProofKind.Bill, bill.dir) } };
+    return bill === undefined ? line : withProof(storage, line, ProofKind.Bill, bill.dir);
   }));
 }
