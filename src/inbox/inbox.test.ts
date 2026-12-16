@@ -86,6 +86,16 @@ describe('addInboxFiles', () => {
     expect({ stopped, isNew: added[0]?.isNew, count: (await listInbox(storage)).receipts.length }).toEqual({ stopped: true, isNew: true, count: 1 });
   });
 
+  it('AC-10 with matching that fails after the file is stored, returns the receipt and the failure', async () => {
+    const storage = createMemoryStorage();
+    const failing = { ...storage, list: (dir: string): Promise<string[]> => (dir === 'bank' ? Promise.reject(new Error('disk gone')) : storage.list(dir)) };
+
+    const { added, matching } = await addInboxFiles(failing, [incoming('a.pdf')], NOW);
+
+    expect({ isNew: added[0]?.isNew, stored: (await listInbox(storage)).receipts.length, problems: matching.problems })
+      .toEqual({ isNew: true, stored: 1, problems: [{ receiptId: null, errors: [{ path: 'matching', message: 'disk gone' }] }] });
+  });
+
   it('AC-13 with nothing read, stores every value as absent', async () => {
     const storage = createMemoryStorage();
 
@@ -177,10 +187,11 @@ describe('listInbox', () => {
 
   it('with a damaged record, names its folder and still lists the others', async () => {
     const storage = createMemoryStorage({ 'inbox/bad/receipt.json': '{', 'inbox/desktop.ini': 'x' });
-    await addInboxFiles(storage, [incoming('a.pdf')], NOW);
+    const { matching } = await addInboxFiles(storage, [incoming('a.pdf')], NOW);
 
     const { receipts, broken } = await listInbox(storage);
 
-    expect({ names: receipts.map(({ fileName }) => fileName), broken }).toEqual({ names: ['a.pdf'], broken: ['inbox/bad'] });
+    expect({ names: receipts.map(({ fileName }) => fileName), broken, problems: matching.problems })
+      .toEqual({ names: ['a.pdf'], broken: ['inbox/bad'], problems: [{ receiptId: 'bad', errors: [{ path: 'receipt', message: 'cannot be read: inbox/bad' }] }] });
   });
 });

@@ -95,9 +95,9 @@ async function isUnchanged(storage: InvoiceStorage, dir: string, expense: Expens
 }
 
 /** Deletes the expense a link made, and returns false with nothing deleted when anything in it changed since. */
-export function removeNewExpense(storage: InvoiceStorage, receipt: InboxReceipt, { expense }: NewExpense, dir: string): Promise<boolean> {
+export function removeNewExpense(storage: InvoiceStorage, receipt: InboxReceipt, { expense }: NewExpense, { dir, attachedAs }: { dir: string; attachedAs: string | null }): Promise<boolean> {
   return storage.withLock(expenseLock(dir), async () => {
-    const copies = await copiesIn(storage, receiptFolder(dir), await originalBytes(storage, receipt));
+    const copies = (await copiesIn(storage, receiptFolder(dir), await originalBytes(storage, receipt))).filter((name) => name === attachedAs);
     if (!(await isUnchanged(storage, dir, expense, copies))) {
       return false;
     }

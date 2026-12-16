@@ -26,7 +26,8 @@ export function isProofFile(name: string): boolean {
   return PROOF_TYPES.has(extension(name));
 }
 
-function freeName(name: string, taken: Set<string>): string {
+/** The name made safe for a folder, with -2, -3 ... when its lower-case form is taken. */
+export function freeName(name: string, taken: Set<string>): string {
   const safe = name.replace(UNSAFE_NAME, '-');
   const dot = safe.lastIndexOf('.');
   let candidate = safe;

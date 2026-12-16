@@ -9,10 +9,10 @@ import type { CostRecords } from './existingCosts';
 import { LinkedBy } from './LinkedBy';
 import { readBankLines, recordKey } from './openLines';
 import type { OpenLine } from './openLines';
-import type { InboxReceipt, LinkChoice, MatchProblem, MatchResult } from './receipt';
+import type { InboxList, InboxReceipt, LinkChoice, MatchProblem, MatchResult } from './receipt';
 import { settle, startLink, startUndo } from './receiptLink';
 import { ReceiptState } from './ReceiptState';
-import { INBOX_LOCK, listInbox, readInboxReceipt, requireState } from './receiptStore';
+import { idOfDir, INBOX_LOCK, listInbox, readInboxReceipt, requireState } from './receiptStore';
 import { sureMatches, suggestLines } from './suggest';
 import type { MatchInput } from './suggest';
 
@@ -33,12 +33,13 @@ function problemOf(receiptId: string | null, errors: FieldError[]): MatchProblem
   return errors.length === 0 ? [] : [{ receiptId, errors }];
 }
 
-function unreadable(broken: string[]): FieldError[] {
-  return broken.map((dir) => ({ path: RECORD, message: `cannot be read: ${dir}` }));
+function unreadable(broken: string[], path = RECORD): FieldError[] {
+  return broken.map((dir) => ({ path, message: `cannot be read: ${dir}` }));
 }
 
-async function settleAll(storage: InvoiceStorage, receipts: InboxReceipt[]): Promise<Outcome> {
-  const outcome: Outcome = { receipts: [], problems: [] };
+async function settleAll(storage: InvoiceStorage, { receipts, broken }: InboxList): Promise<Outcome> {
+  const problems = broken.map((dir) => ({ receiptId: idOfDir(dir), errors: unreadable([dir], 'receipt') }));
+  const outcome: Outcome = { receipts: [], problems };
   for (const receipt of receipts.filter(({ state }) => UNFINISHED.has(state))) {
     const { value, errors } = await attempt(() => settle(storage, receipt));
     outcome.receipts.push(...(value === null ? [] : [value]));
@@ -62,9 +63,10 @@ async function linkSure(storage: InvoiceStorage, input: MatchInput): Promise<Out
   return outcome;
 }
 
-function afterLinks({ waiting, lines, records }: MatchInput, linked: InboxReceipt[]): MatchInput {
+function afterLinks({ waiting, lines, records, broken }: MatchInput, linked: InboxReceipt[]): MatchInput {
   const used = new Set(linked.flatMap(({ link }) => (link === null || link.record === null ? [] : [recordKey(link.record)])));
   return {
+    broken,
     waiting: waiting.filter(({ id }) => !linked.some((receipt) => receipt.id === id)),
     lines: lines.filter(({ line }) => !linked.some(({ link }) => link?.account === line.account && link.key === line.key)),
     records: records.map((record) => (used.has(recordKey(record.cost)) ? { ...record, cost: { ...record.cost, linked: true } } : record)),
@@ -73,8 +75,9 @@ function afterLinks({ waiting, lines, records }: MatchInput, linked: InboxReceip
 
 /** Finishes interrupted links, links sure matches and suggests lines for the rest; call it holding INBOX_LOCK. */
 export async function runMatching(storage: InvoiceStorage): Promise<MatchResult> {
-  const { receipts } = await listInbox(storage);
-  const settled = await settleAll(storage, receipts);
+  const inbox = await listInbox(storage);
+  const { receipts } = inbox;
+  const settled = await settleAll(storage, inbox);
   const finished = settled.receipts.filter(({ state }) => state === ReceiptState.Linked);
   const waiting = [...receipts, ...settled.receipts].filter(({ state }) => state === ReceiptState.Waiting);
   if (waiting.length === 0) {
@@ -84,9 +87,14 @@ export async function runMatching(storage: InvoiceStorage): Promise<MatchResult>
   if (value === null) {
     return { linked: finished, suggestions: [], problems: [...settled.problems, ...problemOf(null, errors)] };
   }
-  const input: MatchInput = { waiting, lines: value.open, records: value.records };
+  const input: MatchInput = { waiting, lines: value.open, records: value.records, broken: value.broken };
   const sure = value.broken.length === 0 ? await linkSure(storage, input) : { receipts: [], problems: problemOf(null, unreadable(value.broken)) };
   return { linked: [...finished, ...sure.receipts], suggestions: suggestLines(afterLinks(input, sure.receipts)), problems: [...settled.problems, ...sure.problems] };
+}
+
+/** The result of a matching run that could not finish, for callers whose own work is already saved. */
+export function matchingFailed(error: unknown): MatchResult {
+  return { linked: [], suggestions: [], problems: problemOf(null, [{ path: 'matching', message: error instanceof Error ? error.message : String(error) }]) };
 }
 
 /** Links each waiting receipt that has one sure bank line and suggests lines for the others; safe to repeat. */
@@ -97,7 +105,7 @@ export function matchReceipts(storage: InvoiceStorage): Promise<MatchResult> {
 function checkedChoice(receipt: InboxReceipt, line: OpenLine, { records, broken }: CostRecords, choice: LinkChoice | undefined): LinkChoice {
   if (choice === undefined) {
     const existing = existingCosts(receipt, [line], records);
-    const safe = safeChoice(existing);
+    const safe = safeChoice(existing, line);
     if (safe !== null && broken.length === 0) {
       return safe;
     }

@@ -12,8 +12,8 @@ import { expenseOf, filedDirs, fileNewExpense, removeNewExpense } from './filedE
 import type { LinkedBy } from './LinkedBy';
 import type { InboxReceipt, NewExpense, ReceiptLink, RecordRef } from './receipt';
 import { ReceiptState } from './ReceiptState';
-import { saveReceipt } from './receiptStore';
-import { attachOriginal, detachOriginal, originalBytes } from './recordFiles';
+import { saveReceipt, withUndone } from './receiptStore';
+import { attachOriginal, detachOriginal, originalBytes, plannedName } from './recordFiles';
 
 const RECORD = 'record';
 
@@ -39,12 +39,12 @@ async function recordOf(storage: InvoiceStorage, receipt: InboxReceipt, { create
   return record !== null && (await recordExists(storage, record)) ? record : null;
 }
 
-async function release(storage: InvoiceStorage, receipt: InboxReceipt, { created, attaches, record }: FiledLink): Promise<boolean> {
+async function release(storage: InvoiceStorage, receipt: InboxReceipt, { created, attachedAs, record }: FiledLink): Promise<boolean> {
   if (created !== null) {
-    return removeNewExpense(storage, receipt, created, record.ref);
+    return removeNewExpense(storage, receipt, created, { dir: record.ref, attachedAs });
   }
-  if (attaches && (await recordExists(storage, record))) {
-    await detachOriginal(storage, record, receipt);
+  if (attachedAs !== null && (await recordExists(storage, record))) {
+    await detachOriginal(storage, record, receipt, attachedAs);
   }
   return true;
 }
@@ -62,11 +62,9 @@ async function finishLink(storage: InvoiceStorage, receipt: InboxReceipt, starte
   if (record === null) {
     return putBack(storage, receipt, started);
   }
-  const link: FiledLink = { ...started, record };
-  const filed = await saveReceipt(storage, { ...receipt, link });
-  if (link.attaches) {
-    await attachOriginal(storage, record, receipt);
-  }
+  const filed = await saveReceipt(storage, { ...receipt, link: { ...started, record } });
+  const attachedAs = started.attachedAs === null ? null : await attachOriginal(storage, record, receipt, started.attachedAs);
+  const link: FiledLink = { ...started, record, attachedAs };
   if (!(await isProvenBy(storage, link))) {
     await release(storage, filed, link);
     return putBack(storage, filed, link);
@@ -91,8 +89,9 @@ export async function startLink(storage: InvoiceStorage, receipt: InboxReceipt, 
   const { by, record } = how;
   const created = record === null ? await newExpenseFor(storage, receipt, line) : null;
   const bytes = await originalBytes(storage, receipt);
-  const attaches = record === null || !(await holdsFile(storage, record, bytes));
-  const link: ReceiptLink = { account: line.account, key: line.key, by, record, created, attaches };
+  const isThere = record !== null && (await holdsFile(storage, record, bytes));
+  const attachedAs = isThere ? null : await plannedName(storage, record, receipt);
+  const link: ReceiptLink = { account: line.account, key: line.key, by, record, created, attachedAs };
   return finishLink(storage, await saveReceipt(storage, { ...receipt, state: ReceiptState.Linking, link }), link);
 }
 
@@ -102,8 +101,7 @@ async function finishUndo(storage: InvoiceStorage, receipt: InboxReceipt, link: 
     await saveReceipt(storage, { ...receipt, state: ReceiptState.Linked });
     throw new InvoiceError([{ path: RECORD, message: `${record.ref} was changed after the link, so it is kept` }]);
   }
-  const others = receipt.undoneLines.filter(({ account, key }) => account !== link.account || key !== link.key);
-  return putBack(storage, receipt, link, [...others, { account: link.account, key: link.key }]);
+  return putBack(storage, receipt, link, withUndone(receipt.undoneLines, link));
 }
 
 async function checkNotShared(storage: InvoiceStorage, { account, key, record }: ReceiptLink): Promise<void> {
@@ -116,7 +114,7 @@ async function checkNotShared(storage: InvoiceStorage, { account, key, record }:
 
 /** Undoes a finished link: what it made goes, the line opens and the receipt waits; the pair is remembered. */
 export async function startUndo(storage: InvoiceStorage, receipt: InboxReceipt, link: ReceiptLink): Promise<InboxReceipt> {
-  if (link.attaches) {
+  if (link.created !== null || link.attachedAs !== null) {
     await checkNotShared(storage, link);
     await originalBytes(storage, receipt);
   }

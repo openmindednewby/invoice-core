@@ -1,6 +1,6 @@
 import { ProofKind } from '../bank/ProofKind';
 import { readBill, saveBill } from '../bills/billFolder';
-import { addProof, billLock, PROOF_DIR } from '../bills/billProof';
+import { addProof, billLock, freeName, PROOF_DIR } from '../bills/billProof';
 import { readExpense, saveExpense } from '../expenses/expenseFolder';
 import { expenseLock, RECEIPT_DIR } from '../expenses/expensePaths';
 import { addReceipt } from '../expenses/expenseReceipt';
@@ -42,8 +42,8 @@ async function attachedNames(storage: InvoiceStorage, { kind, ref }: RecordRef):
   return kind === ProofKind.Bill ? (await readBill(storage, ref)).proofFiles : (await readExpense(storage, ref)).receiptFiles;
 }
 
-async function dropNames(storage: InvoiceStorage, { kind, ref }: RecordRef, dropped: string[]): Promise<void> {
-  const isKept = (name: string): boolean => !dropped.includes(name);
+async function dropName(storage: InvoiceStorage, { kind, ref }: RecordRef, dropped: string): Promise<void> {
+  const isKept = (name: string): boolean => name !== dropped;
   if (kind === ProofKind.Bill) {
     const bill = await readBill(storage, ref);
     await saveBill(storage, { ...bill, proofFiles: bill.proofFiles.filter(isKept) });
@@ -53,27 +53,34 @@ async function dropNames(storage: InvoiceStorage, { kind, ref }: RecordRef, drop
   }
 }
 
-/** Attaches the original to an expense or bill once, clearing a copy a stopped run left unrecorded. */
-export async function attachOriginal(storage: InvoiceStorage, record: RecordRef, receipt: InboxReceipt): Promise<void> {
+/** The name the original will get in a record, or in a new expense when null. */
+export async function plannedName(storage: InvoiceStorage, record: RecordRef | null, { fileName }: InboxReceipt): Promise<string> {
+  const taken = record === null ? [] : await storage.list(filesFolder(record));
+  return freeName(fileName ?? '', new Set(taken.map((name) => name.toLowerCase())));
+}
+
+/** Attaches the original and returns its name there; null when the owner attached the same file meanwhile. */
+export async function attachOriginal(storage: InvoiceStorage, record: RecordRef, receipt: InboxReceipt, planned: string): Promise<string | null> {
   const bytes = await originalBytes(storage, receipt);
   const attached = await attachedNames(storage, record);
   const copies = await copiesIn(storage, filesFolder(record), bytes);
   if (copies.some((name) => attached.includes(name))) {
-    return;
+    return copies.includes(planned) && attached.includes(planned) ? planned : null;
   }
   await removeFiles(storage, filesFolder(record), copies);
   const files = [{ name: receipt.fileName ?? '', bytes }];
-  await (record.kind === ProofKind.Bill ? addProof(storage, record.ref, files, null) : addReceipt(storage, record.ref, files));
+  const names = record.kind === ProofKind.Bill ? (await addProof(storage, record.ref, files, null)).proofFiles : (await addReceipt(storage, record.ref, files)).receiptFiles;
+  return names[names.length - 1] ?? null;
 }
 
-/** Takes the original off an expense or bill again and leaves everything else in it. */
-export async function detachOriginal(storage: InvoiceStorage, record: RecordRef, receipt: InboxReceipt): Promise<void> {
+/** Takes the copy a link added off an expense or bill again and leaves everything else in it. */
+export async function detachOriginal(storage: InvoiceStorage, record: RecordRef, receipt: InboxReceipt, name: string): Promise<void> {
   const bytes = await originalBytes(storage, receipt);
   await storage.withLock(record.kind === ProofKind.Bill ? billLock(record.ref) : expenseLock(record.ref), async () => {
     const copies = await copiesIn(storage, filesFolder(record), bytes);
-    if (copies.length > 0) {
-      await dropNames(storage, record, copies);
-      await removeFiles(storage, filesFolder(record), copies);
+    if (copies.includes(name)) {
+      await dropName(storage, record, name);
+      await removeFiles(storage, filesFolder(record), [name]);
     }
   });
 }

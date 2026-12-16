@@ -71,6 +71,18 @@ describe('undoReceiptLink', () => {
     expect(await filesOf(storage)).toEqual(before);
   });
 
+  it('AC-16 with the same file added again by hand to the expense the link made, refuses and keeps both', async () => {
+    const storage = await storageWith([L1]);
+    const id = await added(storage);
+    await addReceipt(storage, await linkedDir(storage), [{ name: 'mine.pdf', bytes: incoming('a.pdf').bytes }]);
+    const before = await filesOf(storage);
+
+    const refused = undoReceiptLink(storage, id);
+
+    await expect(refused).rejects.toThrow('was changed after the link');
+    expect(await filesOf(storage)).toEqual(before);
+  });
+
   it('AC-16 with another line linked by hand to the same expense, refuses', async () => {
     const storage = await storageWith([L1, cardLine('OTHER', '2026-11-30', -100)]);
     const id = await added(storage);
@@ -81,14 +93,28 @@ describe('undoReceiptLink', () => {
     await expect(refused).rejects.toThrow('also proves another bank line');
   });
 
-  it('AC-16 with a line the owner linked to another document since, keeps that link', async () => {
+  it('AC-16 with a line the owner linked to another document since, shows the receipt as waiting and keeps its expense', async () => {
     const storage = await storageWith([L1]);
-    const id = await added(storage);
+    await added(storage);
+    const dir = await linkedDir(storage);
     await linkProof(storage, { account: MAIN_ACCOUNT, key: 'L1' }, ProofKind.Invoice, '2026-001');
 
-    const undone = await undoReceiptLink(storage, id);
+    const { linked, suggestions } = await matchReceipts(storage);
 
-    expect({ state: undone.state, proof: (await readLedger(storage, MAIN_ACCOUNT))[0]?.proof?.ref }).toEqual({ state: ReceiptState.Waiting, proof: '2026-001' });
+    expect({
+      state: (await listInbox(storage)).receipts[0]?.state, linked, entered: suggestions.flatMap(({ existing }) => existing.map(({ ref }) => ref)),
+      expenses: (await listExpenses(storage)).expenses.map((expense) => expense.dir), proof: (await readLedger(storage, MAIN_ACCOUNT))[0]?.proof?.ref,
+    }).toEqual({ state: ReceiptState.Waiting, linked: [], entered: [dir], expenses: [dir], proof: '2026-001' });
+  });
+
+  it('AC-16 with a linked receipt and a ledger that cannot be read, still lists it as linked', async () => {
+    const storage = await storageWith([L1]);
+    await added(storage);
+    await storage.replace(`bank/${MAIN_ACCOUNT}/lines.json`, '{');
+
+    const { receipts } = await listInbox(storage);
+
+    expect(receipts.map(({ state }) => state)).toEqual([ReceiptState.Linked]);
   });
 
   it('AC-16 with the original gone from the inbox, refuses by name and keeps the link', async () => {
@@ -133,7 +159,7 @@ describe('linkReceipt', () => {
 
     await matchReceipts(storage);
 
-    expect({ linked, proof: (await readLedger(storage, MAIN_ACCOUNT))[0]?.proof }).toEqual({ linked: true, proof: null });
+    expect({ linked, proof: (await readLedger(storage, MAIN_ACCOUNT))[0]?.proof, state: (await listInbox(storage)).receipts[0]?.state }).toEqual({ linked: true, proof: null, state: ReceiptState.Waiting });
   });
 
   it('AC-13 with no date, amount or currency read, names them and files nothing', async () => {

@@ -44,7 +44,7 @@ export interface ReceiptLink extends LineRef {
   by: LinkedBy;
   record: RecordRef | null;
   created: NewExpense | null;
-  attaches: boolean;
+  attachedAs: string | null;
 }
 
 export interface LinkChoice {
@@ -55,6 +55,7 @@ export interface ExistingCost extends RecordRef {
   number: string | null;
   supplier: string;
   date: string;
+  paidOn: string | null;
   totalCents: number;
   currency: string;
   linked: boolean;

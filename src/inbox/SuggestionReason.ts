@@ -2,6 +2,7 @@ export const enum SuggestionReason {
   Fits = 'fits',
   AlreadyEntered = 'already-entered',
   NamesBill = 'names-bill',
+  RecordUnreadable = 'record-unreadable',
   SeveralLines = 'several-lines',
   SeveralReceipts = 'several-receipts',
   CurrencyUnsure = 'currency-unsure',

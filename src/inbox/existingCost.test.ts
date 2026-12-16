@@ -5,6 +5,7 @@ import { readLedger } from '../bank/ledgerStore';
 import { linkProof } from '../bank/proof';
 import { ProofKind } from '../bank/ProofKind';
 import { addBill, listBills } from '../bills/billFolder';
+import { markBillPaid } from '../bills/billProof';
 import type { Expense } from '../expenses/expenseFile';
 import { addExpense, listExpenses } from '../expenses/expenseFolder';
 import { addReceipt } from '../expenses/expenseReceipt';
@@ -23,9 +24,9 @@ const TARGET = { account: MAIN_ACCOUNT, key: 'L1' };
 const FILE = incoming('a.pdf');
 const MOST_WRITES = 20;
 
-function enterBill(storage: InvoiceStorage, pdf: Uint8Array, number = '77'): ReturnType<typeof addBill> {
+function enterBill(storage: InvoiceStorage, pdf: Uint8Array, issueDate = '2026-11-13'): ReturnType<typeof addBill> {
   return addBill(storage, pdf, {
-    supplier: 'Example Supplier', supplierVat: '', number, issueDate: '2026-11-13', dueDate: null, currency: 'EUR',
+    supplier: 'Example Supplier', supplierVat: '', number: '77', issueDate, dueDate: null, currency: 'EUR',
     netCents: 588, vatCents: 112, notSubjectToVatCents: 0, totalCents: 700, payTo: { bank: '', iban: '', swift: '' },
   });
 }
@@ -100,6 +101,38 @@ describe('matchReceipts with a cost already entered', () => {
     expect(await outcome(storage, result)).toEqual({ linked: 0, reasons: [[SuggestionReason.AlreadyEntered]], entered: [[dir]], expenses: 0, proof: null });
   });
 
+  it.each([
+    ['issued on the 2nd and paid on the 23rd', '2026-11-02', '2026-11-23', '2026-11-23'], ['issued 60 days before', '2026-09-15', null, '2026-11-14'], ['issued 5 days after', '2026-11-19', null, '2026-11-14'],
+    ['issued 100 days before and paid that day', '2026-08-06', '2026-11-14', '2026-11-14'],
+  ])('AC-15 with an unlinked bill %s, asks instead of filing the cost again', async (_case, issued, paid, purchased) => {
+    const storage = await storageWith([cardLine('L1', purchased)]);
+    const { dir } = await enterBill(storage, textBytes('%PDF other'), issued);
+    await (paid === null ? Promise.resolve() : markBillPaid(storage, dir, paid));
+
+    const result = await addInboxFiles(storage, [incoming('a.pdf', { date: purchased })], NOW);
+
+    expect(await outcome(storage, result)).toEqual({ linked: 0, reasons: [[SuggestionReason.AlreadyEntered]], entered: [[dir]], expenses: 0, proof: null });
+  });
+
+  it.each([['61 days before', '2026-09-14'], ['6 days after', '2026-11-20']])('AC-14 with an unlinked bill of that amount %s, files the receipt', async (_case, issued) => {
+    const storage = await storageWith([cardLine('L1', '2026-11-14')]);
+    await enterBill(storage, textBytes('%PDF other'), issued);
+
+    const { matching } = await addInboxFiles(storage, [FILE], NOW);
+
+    expect(matching.linked.length).toBe(1);
+  });
+
+  it('AC-15 with the same file on an expense of another amount, links nothing and asks', async () => {
+    const storage = await storageWith([L1]);
+    const { dir } = await addExpense(storage, expenseInput({ netCents: 900, vatCents: 0, totalCents: 900 }));
+    await addReceipt(storage, dir, [{ name: 'typed.pdf', bytes: FILE.bytes }]);
+
+    const result = await addInboxFiles(storage, [FILE], NOW);
+
+    expect(await outcome(storage, result)).toEqual({ linked: 0, reasons: [[SuggestionReason.AlreadyEntered]], entered: [[dir]], expenses: 1, proof: null });
+  });
+
   it('AC-14 with an expense of that amount that proves another line, files the new one', async () => {
     const storage = await storageWith([L1, cardLine('OTHER', '2026-10-01', -700)]);
     const { dir } = await enterExpense(storage, textBytes('other'));
@@ -118,13 +151,14 @@ describe('matchReceipts with a cost already entered', () => {
     expect(await outcome(storage, result)).toEqual({ linked: 0, reasons: [[SuggestionReason.NamesBill]], entered: [[]], expenses: 0, proof: null });
   });
 
-  it('AC-15 with an expense record that cannot be read, links nothing and names it', async () => {
+  it('AC-15 with an expense record that cannot be read, links nothing and says so', async () => {
     const storage = await storageWith([L1]);
     await storage.writeNew('expenses/2026/broken/expense.json', '{');
 
     const { matching } = await addInboxFiles(storage, [FILE], NOW);
 
-    expect({ linked: matching.linked, problems: matching.problems }).toEqual({ linked: [], problems: [{ receiptId: null, errors: [{ path: 'record', message: 'cannot be read: expenses/2026/broken' }] }] });
+    expect({ linked: matching.linked, reasons: matching.suggestions.map(({ lines }) => lines.map(({ reason }) => reason)), problems: matching.problems })
+      .toEqual({ linked: [], reasons: [[SuggestionReason.RecordUnreadable]], problems: [{ receiptId: null, errors: [{ path: 'record', message: 'cannot be read: expenses/2026/broken' }] }] });
   });
 });
 
@@ -193,6 +227,16 @@ describe('linkReceipt with a cost already entered', () => {
     const undone = await undoReceiptLink(storage, id);
 
     expect({ state: undone.state, files: await filesOf(storage, dir) }).toEqual({ state: ReceiptState.Waiting, files: before });
+  });
+
+  it('AC-16 with the same file added to the chosen expense again by hand, undo takes back only the copy of the link', async () => {
+    const { storage, id, dir } = await withEntered();
+    await linkReceipt(storage, id, TARGET, { record: { kind: ProofKind.Expense, ref: dir } });
+    await addReceipt(storage, dir, [{ name: 'mine.pdf', bytes: FILE.bytes }]);
+
+    await undoReceiptLink(storage, id);
+
+    expect({ named: (await listExpenses(storage)).expenses[0]?.receiptFiles, stored: await storage.list(`${dir}/receipt`) }).toEqual({ named: ['mine.pdf'], stored: ['mine.pdf'] });
   });
 
   it('AC-16 with a stop at each write of a link to a chosen record and of its undo, a rerun ends as an unbroken run', async () => {

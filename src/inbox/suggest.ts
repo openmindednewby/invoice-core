@@ -10,7 +10,7 @@ import { SuggestionReason } from './SuggestionReason';
 
 const MOST_SUGGESTIONS = 5;
 const BEST_FIRST: SuggestionReason[] = [
-  SuggestionReason.Fits, SuggestionReason.AlreadyEntered, SuggestionReason.SeveralLines, SuggestionReason.SeveralReceipts, SuggestionReason.NamesBill,
+  SuggestionReason.Fits, SuggestionReason.RecordUnreadable, SuggestionReason.AlreadyEntered, SuggestionReason.SeveralLines, SuggestionReason.SeveralReceipts, SuggestionReason.NamesBill,
   SuggestionReason.CurrencyUnsure, SuggestionReason.DateNotRead, SuggestionReason.DateFar, SuggestionReason.AmountNotRead, SuggestionReason.AmountDiffers, SuggestionReason.Undone,
 ];
 
@@ -18,6 +18,7 @@ export interface MatchInput {
   waiting: InboxReceipt[];
   lines: OpenLine[];
   records: CostRecord[];
+  broken: string[];
 }
 
 export interface SureMatch {
@@ -78,7 +79,7 @@ export function sureMatches(input: MatchInput): SureMatch[] {
       return [];
     }
     const existing = costsOf(receipt, input);
-    const choice = safeChoice(existing);
+    const choice = safeChoice(existing, line);
     return choice === null || namesAnotherBill(line, existing) ? [] : [{ receipt, line, record: choice.record }];
   });
 }
@@ -103,8 +104,8 @@ function doubtOf(receipt: InboxReceipt, line: OpenLine): SuggestionReason | null
   return isSameAmount(receipt, line) ? doubtOfSameAmount(receipt, line) : SuggestionReason.AmountDiffers;
 }
 
-function reasonOfFit(receipt: InboxReceipt, line: OpenLine, { waiting, lines }: MatchInput, existing: ExistingCost[]): SuggestionReason {
-  if (safeChoice(existing) === null) {
+function reasonOfFit(receipt: InboxReceipt, line: OpenLine, { waiting, lines, broken }: MatchInput, existing: ExistingCost[]): SuggestionReason {
+  if (safeChoice(existing, line) === null) {
     return SuggestionReason.AlreadyEntered;
   }
   if (linesThatFit(receipt, lines).length > 1) {
@@ -113,7 +114,10 @@ function reasonOfFit(receipt: InboxReceipt, line: OpenLine, { waiting, lines }: 
   if (hasRival(receipt, line, waiting)) {
     return SuggestionReason.SeveralReceipts;
   }
-  return namesAnotherBill(line, existing) ? SuggestionReason.NamesBill : SuggestionReason.Fits;
+  if (namesAnotherBill(line, existing)) {
+    return SuggestionReason.NamesBill;
+  }
+  return broken.length > 0 ? SuggestionReason.RecordUnreadable : SuggestionReason.Fits;
 }
 
 function worthShowing(receipt: InboxReceipt, lines: OpenLine[]): OpenLine[] {

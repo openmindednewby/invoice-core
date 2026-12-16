@@ -4,7 +4,7 @@ import { listBills } from '../bills/billFolder';
 import { listExpenses } from '../expenses/expenseFolder';
 import { sha256Hex } from '../sendLog';
 import type { InvoiceStorage } from '../storage';
-import { areNear } from './nearDates';
+import { mayBeEnteredFor } from './nearDates';
 import { recordKey } from './openLines';
 import type { OpenLine } from './openLines';
 import type { ExistingCost, InboxReceipt, LinkChoice } from './receipt';
@@ -28,8 +28,8 @@ async function withHashes(storage: InvoiceStorage, cost: CostRecord['cost']): Pr
 export async function readCostRecords(storage: InvoiceStorage, proven: Set<string>): Promise<CostRecords> {
   const [expenses, bills] = await Promise.all([listExpenses(storage), listBills(storage)]);
   const costs = [
-    ...expenses.expenses.map(({ dir, supplier, date, totalCents, currency }) => ({ kind: ProofKind.Expense as const, ref: dir, number: null, supplier, date, totalCents, currency })),
-    ...bills.bills.map(({ dir, number, supplier, issueDate, totalCents, currency }) => ({ kind: ProofKind.Bill as const, ref: dir, number, supplier, date: issueDate, totalCents, currency })),
+    ...expenses.expenses.map(({ dir, supplier, date, totalCents, currency }) => ({ kind: ProofKind.Expense as const, ref: dir, number: null, supplier, date, paidOn: null, totalCents, currency })),
+    ...bills.bills.map(({ dir, number, supplier, issueDate, paidOn, totalCents, currency }) => ({ kind: ProofKind.Bill as const, ref: dir, number, supplier, date: issueDate, paidOn, totalCents, currency })),
   ];
   const records: CostRecord[] = [];
   for (const cost of costs) {
@@ -39,11 +39,12 @@ export async function readCostRecords(storage: InvoiceStorage, proven: Set<strin
 }
 
 function isSameCost({ values }: InboxReceipt, { cost }: CostRecord, lines: OpenLine[]): boolean {
-  const asRead = cost.totalCents === values.amountCents && areNear(cost.date, values.date);
-  return asRead || lines.some(({ line, purchasedOn }) => cost.totalCents === -line.amountCents && areNear(cost.date, purchasedOn));
+  const isEnteredFor = (purchase: string | null): boolean => [cost.date, cost.paidOn].some((date) => mayBeEnteredFor(date, purchase));
+  const asRead = cost.totalCents === values.amountCents && isEnteredFor(values.date);
+  return asRead || lines.some(({ line, purchasedOn }) => cost.totalCents === -line.amountCents && isEnteredFor(purchasedOn));
 }
 
-/** The records that hold this receipt's file, or no line's record with the same amount near the same day. */
+/** The records with this receipt's file, and those no line has that may be the same cost entered earlier. */
 export function existingCosts(receipt: InboxReceipt, lines: OpenLine[], records: CostRecord[]): ExistingCost[] {
   return records.flatMap((record) => {
     const sameFile = record.fileHashes.has(receipt.id);
@@ -51,11 +52,12 @@ export function existingCosts(receipt: InboxReceipt, lines: OpenLine[], records:
   });
 }
 
-/** A new expense, or the one open record with the same file; null when the owner must choose. */
-export function safeChoice(existing: ExistingCost[]): LinkChoice | null {
+/** A new expense, or the one open record with the same file and the line's amount; null when the owner must choose. */
+export function safeChoice(existing: ExistingCost[], { line }: OpenLine): LinkChoice | null {
   const [only, second] = existing;
   if (only === undefined) {
     return { record: null };
   }
-  return second === undefined && only.sameFile && !only.linked ? { record: { kind: only.kind, ref: only.ref } } : null;
+  const isSafe = second === undefined && only.sameFile && !only.linked && only.totalCents === -line.amountCents;
+  return isSafe ? { record: { kind: only.kind, ref: only.ref } } : null;
 }

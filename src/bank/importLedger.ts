@@ -1,5 +1,5 @@
 import { sameBytes } from '../folder';
-import { matchReceipts } from '../inbox/matching';
+import { matchingFailed, matchReceipts } from '../inbox/matching';
 import type { MatchResult } from '../inbox/receipt';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
@@ -152,10 +152,6 @@ async function addStatement(storage: InvoiceStorage, statement: BocStatement, op
     }
     return { added: added.length, alreadyImported: statement.lines.length - added.length, lines: added, statementFile };
   });
-}
-
-function matchingFailed(error: unknown): MatchResult {
-  return { linked: [], suggestions: [], problems: [{ receiptId: null, errors: [{ path: 'matching', message: error instanceof Error ? error.message : String(error) }] }] };
 }
 
 /** Adds the statement lines not stored yet, keeps each different original file, then matches waiting receipts. */

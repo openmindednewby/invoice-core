@@ -2,7 +2,7 @@ import { checkProofTypes, extension } from '../bills/billProof';
 import { sha256Hex } from '../sendLog';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
-import { runMatching } from './matching';
+import { matchingFailed, runMatching } from './matching';
 import type { AddedFiles, AddedReceipt, InboxReceipt, IncomingFile, ReceiptMail, ReceiptValues } from './receipt';
 import { ReceiptRoute } from './ReceiptRoute';
 import { ReceiptState } from './ReceiptState';
@@ -60,7 +60,7 @@ export async function addInboxFiles(storage: InvoiceStorage, files: IncomingFile
     for (const file of checked) {
       added.push(await addFile(storage, [...known, ...added.map(({ receipt }) => receipt)], file, addedAt(options)));
     }
-    const matching = await runMatching(storage);
+    const matching = await runMatching(storage).catch(matchingFailed);
     const linked = new Map(matching.linked.map((receipt) => [receipt.id, receipt]));
     return { added: added.map(({ receipt, isNew }) => ({ receipt: linked.get(receipt.id) ?? receipt, isNew })), matching };
   });
