@@ -16,7 +16,7 @@ export function addReceipt(storage: InvoiceStorage, dir: string, files: ProofFil
     checkProofTypes(files, RECEIPT_DIR);
     const expense = await readExpense(storage, dir);
     const added = await copyProofFiles(storage, `${dir}/${RECEIPT_DIR}`, files);
-    const updated: Expense = { ...expense, receiptFiles: [...expense.receiptFiles, ...added] };
+    const updated: Expense = { ...expense, receiptFiles: [...expense.receiptFiles, ...added], proof: undefined };
     await saveExpense(storage, updated);
     return updated;
   });

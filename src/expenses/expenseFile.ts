@@ -1,4 +1,5 @@
 import { cents, dateOrNull, text } from '../bills/billFile';
+import { ExpenseProof } from './ExpenseProof';
 import { PaidFrom } from './PaidFrom';
 
 const CENTS_PER_UNIT = 100;
@@ -30,6 +31,8 @@ export interface Expense extends ExpenseInput {
   receiptFiles: string[];
   paidBackOn: string | null;
   recurringId: string | null;
+  /** Set when the bank line is the only proof, as for a card purchase filed with no receipt. */
+  proof?: ExpenseProof;
 }
 
 export type ExpenseJson = Record<string, unknown>;
@@ -53,16 +56,16 @@ export function expenseFromJson(dir: string, json: ExpenseJson): Expense {
     category: text(json.category), currency: text(json.currency) || 'EUR', netCents: cents(json.net), vatCents: cents(json.vat),
     vatRate: rateOf(json.vatRate), vatReclaimable: json.vatReclaimable === true, totalCents: cents(json.total),
     paidFrom: paidFromOf(json.paidFrom), receiptFiles: names(json.receiptFiles), paidBackOn: dateOrNull(json.paidBackOn),
-    recurringId: dateOrNull(json.recurringId),
+    recurringId: dateOrNull(json.recurringId), ...(json.proof === ExpenseProof.BankLine ? { proof: ExpenseProof.BankLine } : {}),
   };
 }
 
 /** Writes an expense over its existing expense.json object, keeping fields this module does not know. */
-export function expenseToJson(expense: Expense, existing: ExpenseJson = {}): ExpenseJson {
+export function expenseToJson(expense: Expense, { proof: _proof, ...existing }: ExpenseJson = {}): ExpenseJson {
   return {
     ...existing, supplier: expense.supplier, supplierVat: expense.supplierVat, date: expense.date, description: expense.description,
     category: expense.category, currency: expense.currency, net: expense.netCents / CENTS_PER_UNIT, vat: expense.vatCents / CENTS_PER_UNIT,
     vatRate: expense.vatRate, vatReclaimable: expense.vatReclaimable, total: expense.totalCents / CENTS_PER_UNIT, paidFrom: expense.paidFrom,
-    receiptFiles: expense.receiptFiles, paidBackOn: expense.paidBackOn, recurringId: expense.recurringId,
+    receiptFiles: expense.receiptFiles, paidBackOn: expense.paidBackOn, recurringId: expense.recurringId, ...(expense.proof === undefined ? {} : { proof: expense.proof }),
   };
 }

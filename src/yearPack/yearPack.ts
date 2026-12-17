@@ -15,6 +15,7 @@ import { coversMonth } from './packBank';
 import type { PackAccount } from './packBank';
 import { loadPackData } from './packData';
 import type { PackData, PackLine } from './packData';
+import { bankOnlyCsv } from './packBankOnly';
 import { monthOf } from './packDocuments';
 import { documentFileGap, gapsOfMonth, lineFileGap, recordGapsOf, statementGap, undatedStatementGap, unreadableGaps, withoutRepeats } from './packGaps';
 import { personalList } from './packPersonal';
@@ -115,7 +116,7 @@ async function packContent(storage: InvoiceStorage, year: string, today: string)
   return {
     data, gaps: [...months.flatMap(({ gaps }) => gaps), ...inNoMonth], missingFiles: ofFiles.flatMap(({ path }) => path ?? []),
     entries: [
-      summary, ...(await personalList(storage, data)), ...months.flatMap(({ month, entries, gaps }) => [...entries, ...missingCsv(`${month}/${MISSING_CSV}`, gaps)]),
+      summary, ...(await personalList(storage, data)), ...months.flatMap(({ month, entries, gaps }) => [...entries, ...missingCsv(`${month}/${MISSING_CSV}`, gaps), ...bankOnlyCsv(data, month)]),
       ...undated.entries, ...missingCsv(MISSING_CSV, inNoMonth),
     ],
   };
