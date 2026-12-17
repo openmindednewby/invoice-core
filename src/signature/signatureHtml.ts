@@ -2,6 +2,12 @@ import { isValidEmail } from '../contacts';
 import { SignatureLook } from './SignatureLook';
 import { websiteHref } from './website';
 
+/** The logo's size on screen in CSS pixels, already within 200x80. */
+export interface LogoSize {
+  width: number;
+  height: number;
+}
+
 /** What the HTML signature is built from. */
 export interface SignatureParts {
   lines: string[];
@@ -9,6 +15,7 @@ export interface SignatureParts {
   email: string;
   logoCid: string | null;
   look: SignatureLook;
+  logoSize?: LogoSize;
 }
 
 const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -34,8 +41,15 @@ function textRows({ lines, website, email }: SignatureParts): string[] {
   ];
 }
 
-function logoImage(logoCid: string | null, alt: string): string {
-  return logoCid === null ? '' : `<img src="cid:${escapeHtml(logoCid)}" alt="${escapeHtml(alt)}" style="${LOGO_STYLE}">`;
+function sizeAttributes(size: LogoSize | undefined): string {
+  return size === undefined ? '' : ` width="${Math.round(size.width)}" height="${Math.round(size.height)}"`;
+}
+
+function logoImage({ logoCid, lines, logoSize }: SignatureParts): string {
+  if (logoCid === null) {
+    return '';
+  }
+  return `<img src="cid:${escapeHtml(logoCid)}" alt="${escapeHtml(lines[0] ?? '')}"${sizeAttributes(logoSize)} style="${LOGO_STYLE}">`;
 }
 
 function table(rows: string): string {
@@ -54,14 +68,16 @@ function sideBySide(text: string[], logo: string): string {
 }
 
 function compact(text: string[], logo: string): string {
-  const logoRow = logo === '' ? '' : `<tr><td style="padding:8px 0 0 0;">${logo}</td></tr>`;
-  return table(`<tr><td style="${TEXT_STYLE}padding:8px 0 0 0;border-top:1px solid;">${text.join(' &middot; ')}</td></tr>${logoRow}`);
+  const [name = '', ...rest] = text;
+  const logoRow = logo === '' ? '' : `<tr><td style="padding:4px 0;">${logo}</td></tr>`;
+  const restRow = rest.length === 0 ? '' : `<tr>${CELL}${rest.join(' &middot; ')}</td></tr>`;
+  return table(`<tr><td style="${TEXT_STYLE}padding:8px 0 0 0;border-top:1px solid;">${name}</td></tr>${logoRow}${restRow}`);
 }
 
 /** Email-safe HTML for the signature: tables and inline styles, every typed value escaped. */
 export function signatureHtml(parts: SignatureParts): string {
   const text = textRows(parts);
-  const logo = logoImage(parts.logoCid, parts.lines[0] ?? '');
+  const logo = logoImage(parts);
   if (parts.look === SignatureLook.SideBySide) {
     return sideBySide(text, logo);
   }

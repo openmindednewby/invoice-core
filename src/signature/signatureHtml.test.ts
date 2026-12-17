@@ -109,3 +109,19 @@ describe('signatureHtml looks as named on the pick page', () => {
     expect(betweenLogoAndName(html)).toContain('</tr><tr>');
   });
 });
+
+describe('signatureHtml look C and logo size', () => {
+  it('in look C, puts the logo right under the name line', () => {
+    const html = signatureHtml({ ...PARTS, look: SignatureLook.Compact });
+
+    const logoAt = html.indexOf('<img');
+    expect(html.indexOf('Sam Sample</td>')).toBeLessThan(logoAt);
+    expect(html.indexOf('Sample Trading Ltd')).toBeGreaterThan(logoAt);
+  });
+
+  it.each(LOOKS)('in look %s with a logo size, gives the image width and height', (look) => {
+    const html = signatureHtml({ ...PARTS, look, logoSize: { width: 160, height: 40 } });
+
+    expect(html).toContain('width="160" height="40"');
+  });
+});

@@ -15,7 +15,7 @@ export {
 export type { EmailTemplate } from './emailTemplates';
 export { exportQuarterCsv } from './exportCsv';
 export { signatureHtml } from './signature/signatureHtml';
-export type { SignatureParts } from './signature/signatureHtml';
+export type { LogoSize, SignatureParts } from './signature/signatureHtml';
 export { SignatureLook } from './signature/SignatureLook';
 export { checkWebsite, websiteHref } from './signature/website';
 export { assertNotLegacy, ensureFormat, ensureIssuable, hasLegacyFiles, invoiceDir, migrateLegacyFolder, pdfPath, recordPath } from './folder';

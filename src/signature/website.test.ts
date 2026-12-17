@@ -30,7 +30,7 @@ describe('checkWebsite AC-01', () => {
 
   it.each([
     'example .com', 'ftp://example.com', 'javascript:alert(1)', 'JavaScript://example.com/%0aalert(1)',
-    'mailto:a@example.com', 'example', '', 'https://', 'example.com/"><b>x</b>',
+    'mailto:a@example.com', 'example', '', 'https://', 'example.com/"><b>x</b>', 'data:text/html,<b>x</b>', '//example.com',
   ])('with %s, refuses with a plain message', (value) => {
     const refusal = refusalOf(value);
 
@@ -57,6 +57,14 @@ describe('companyShape AC-01', () => {
 
   it('with a web address, accepts it', () => {
     const company = { name: 'N', regNo: 'R', vatNumber: 'V', bank: 'B', iban: 'I', bic: 'C', addressLines: [], website: 'example.com' };
+
+    const errors = companyShape(company);
+
+    expect(errors).toEqual([]);
+  });
+
+  it.each(['', '   '])('with a blank website %j, treats it as none', (website) => {
+    const company = { name: 'N', regNo: 'R', vatNumber: 'V', bank: 'B', iban: 'I', bic: 'C', addressLines: [], website };
 
     const errors = companyShape(company);
 

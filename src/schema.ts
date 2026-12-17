@@ -26,7 +26,7 @@ function lines(prefix: string, data: Record<string, unknown>, keys: string[]): F
 }
 
 function websiteErrors(website: unknown): FieldError[] {
-  const refused = typeof website === 'string' && websiteHref(website) === null;
+  const refused = typeof website === 'string' && website.trim() !== '' && websiteHref(website) === null;
   return refused ? [WEBSITE_REFUSAL] : [];
 }
 
