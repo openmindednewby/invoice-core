@@ -5,6 +5,7 @@ import { monthCoverage, monthsOfYear } from './packBank';
 import type { PackData, PackLine } from './packData';
 import { monthOf } from './packDocuments';
 import type { PackDocument } from './packDocuments';
+import { bankOnlyLines } from './packBankOnly';
 import { countByReason, gapsOfMonth } from './packGaps';
 import type { PaidNotInBank, YearPackGap, YearPackMonth, YearPackPreview } from './previewTypes';
 
@@ -34,6 +35,7 @@ function previewMonth(data: PackData, gaps: YearPackGap[], month: string, today:
     month, salesCount, purchasesCount: documents.length - salesCount, lineCount: lines.length,
     proofNeededCount: needed.length, provenCount: needed.filter((line) => isProven(line, gaps)).length,
     coverage: monthCoverage(data.accounts, data.coverage, month, today), gaps: gapsOfMonth(gaps, month),
+    bankOnly: bankOnlyLines(data).filter(({ date }) => monthOf(date) === month),
   };
 }
 
@@ -43,6 +45,6 @@ export function previewOf(data: PackData, gaps: YearPackGap[], missingFiles: str
   return {
     gapCount: gaps.length, missingFiles, coverage: data.coverage, documentCount: data.documents.length, lineCount: lines.length,
     gaps, gapsByReason: countByReason(gaps), paidNotInBank: paidNotInBank(data), byKind: totalsByKind(lines), byCategory: totalsByCategory(lines),
-    months: monthsOfYear(data.year).map((month) => previewMonth(data, gaps, month, today)),
+    months: monthsOfYear(data.year).map((month) => previewMonth(data, gaps, month, today)), bankOnly: bankOnlyLines(data),
   };
 }

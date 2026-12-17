@@ -23,9 +23,15 @@ async function categoryOf(storage: InvoiceStorage, receipt: InboxReceipt, line: 
   return [receipt.values.category, line.category].find((id): id is string => id !== null && ids.includes(id)) ?? NO_CATEGORY;
 }
 
-function supplierOf(line: LedgerLine): string {
+/** The supplier a bank line names: its payee, else its text. */
+export function supplierOf(line: LedgerLine): string {
   const payee = payeeKey(payeeOf(line));
   return payee === '' ? line.description.trim() : payee;
+}
+
+/** How a bank line was paid: by company card when the bank says card, else from the company account. */
+export function paidFromOf(line: LedgerLine): PaidFrom {
+  return paymentMethodOf(line.type) === PaymentMethod.Card ? PaidFrom.CompanyCard : PaidFrom.CompanyBank;
 }
 
 /** The expense a receipt files: its own values, with category and supplier from the bank line when it has none. */
@@ -37,7 +43,7 @@ export async function expenseOf(storage: InvoiceStorage, receipt: InboxReceipt, 
   return {
     supplier: supplier ?? supplierOf(line), supplierVat: supplierVat ?? '', date, description: '', category: await categoryOf(storage, receipt, line), currency,
     netCents: amountCents - (vatCents ?? 0), vatCents: vatCents ?? 0, vatRate: null, vatReclaimable: false, totalCents: amountCents,
-    paidFrom: paymentMethodOf(line.type) === PaymentMethod.Card ? PaidFrom.CompanyCard : PaidFrom.CompanyBank,
+    paidFrom: paidFromOf(line),
   };
 }
 

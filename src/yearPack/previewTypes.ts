@@ -47,6 +47,17 @@ export interface PaidNotInBank {
   currency: string;
 }
 
+export interface BankOnlyLine {
+  date: string;
+  account: string;
+  name: string;
+  amountCents: number;
+  category: string | null;
+  /** The expense folder the line is filed as. */
+  expense: string;
+  open: LineTarget;
+}
+
 export interface YearPackMonth {
   month: string;
   salesCount: number;
@@ -57,6 +68,7 @@ export interface YearPackMonth {
   provenCount: number;
   coverage: MonthCoverage;
   gaps: YearPackGap[];
+  bankOnly: BankOnlyLine[];
 }
 
 export interface YearPackPreview {
@@ -71,4 +83,5 @@ export interface YearPackPreview {
   byKind: KindTotal[];
   byCategory: CategoryTotal[];
   months: YearPackMonth[];
+  bankOnly: BankOnlyLine[];
 }

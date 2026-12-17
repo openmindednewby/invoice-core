@@ -4,6 +4,7 @@ import { ProofKind } from '../bank/ProofKind';
 import { folderName } from '../bills/billExport';
 import { statusPath } from '../statusFile';
 import { GapReason } from './GapReason';
+import { isBankOnlyLine } from './packBankOnly';
 import { GapTargetKind } from './GapTargetKind';
 import type { PackAccount, PackStatement } from './packBank';
 import type { PackData, PackLine } from './packData';
@@ -21,11 +22,12 @@ export interface RecordGap extends YearPackGap {
   subject: PackLine | PackDocument;
 }
 
-function reasonOf({ line, notFound }: PackLine): GapReason | null {
+function reasonOf(packLine: PackLine): GapReason | null {
+  const { line, notFound } = packLine;
   if (line.kind === LineKind.ToReview) {
     return GapReason.ToReview;
   }
-  if (!proofMissing(line)) {
+  if (isBankOnlyLine(packLine) || !proofMissing(line)) {
     return null;
   }
   return line.invoiceNumbers.length > 0 && notFound.length > 0 ? GapReason.UnknownInvoice : GapReason.NoDocument;
@@ -55,7 +57,7 @@ function pathGap(reason: GapReason, path: string, details: GapDetails): YearPack
 
 /** The gaps of bank lines and documents: lines to sort, lines with no known document, and expenses with no receipt. */
 export function recordGapsOf({ lines, documents }: PackData): RecordGap[] {
-  const namedByLine = new Set(lines.filter((line) => reasonOf(line) === GapReason.NoDocument).flatMap((line) => line.documents));
+  const namedByLine = new Set(lines.filter((line) => reasonOf(line) === GapReason.NoDocument || isBankOnlyLine(line)).flatMap((line) => line.documents));
   const noReceipt = documents.filter((document) => document.kind === ProofKind.Expense && document.files.length === 0 && !namedByLine.has(document));
   return [
     ...lines.flatMap(lineGap),

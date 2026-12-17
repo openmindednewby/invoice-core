@@ -8,6 +8,7 @@ import type { Expense } from '../expenses/expenseFile';
 import { listExpenses } from '../expenses/expenseFolder';
 import { billReclaimable, expenseReclaimable } from '../expenses/expenseExport';
 import { EXPENSE_JSON, EXPENSES_DIR, RECEIPT_DIR } from '../expenses/expensePaths';
+import { ExpenseProof } from '../expenses/ExpenseProof';
 import { INVOICE_CURRENCY, signedTotals } from '../exportCsv';
 import { pdfPath } from '../folder';
 import type { InvoiceKind } from '../InvoiceKind';
@@ -41,6 +42,8 @@ export interface PackDocument {
   totalCents: number;
   paidOn: string | null;
   files: FileCopy[];
+  /** An expense whose only proof is its bank line, with no receipt yet. */
+  bankOnly: boolean;
 }
 
 export interface PackDocuments {
@@ -88,7 +91,7 @@ function ofInvoice({ record, paidOn }: PaidRecord): PackDocument {
   const { number, kind, client, request } = record;
   return {
     key: documentKey(ProofKind.Invoice, number), open: { kind: GapTargetKind.Invoice, ref: number }, kind, number, party: client.name, category: null, date: request.date, currency: INVOICE_CURRENCY,
-    ...signedTotals(record), reclaimableVatCents: null, notSubjectToVatCents: null, paidOn, files: [{ from: pdfPath(number), to: `${monthOf(request.date)}/sales/${number}.pdf` }],
+    ...signedTotals(record), reclaimableVatCents: null, notSubjectToVatCents: null, paidOn, files: [{ from: pdfPath(number), to: `${monthOf(request.date)}/sales/${number}.pdf` }], bankOnly: false,
   };
 }
 
@@ -99,7 +102,7 @@ function ofBill(bill: Bill): PackDocument {
     : { netCents: bill.netCents, vatCents: bill.vatCents, reclaimableVatCents: billReclaimable(bill), notSubjectToVatCents: bill.notSubjectToVatCents };
   return {
     key: documentKey(ProofKind.Bill, dir), open: { kind: GapTargetKind.Bill, ref: dir }, kind: ProofKind.Bill, number, party: supplier, category: null, date: issueDate, currency, ...split, totalCents, paidOn: bill.paidOn,
-    files: purchaseFiles(dir, issueDate, [BILL_PDF, ...bill.proofFiles.map((name) => `${PROOF_DIR}/${name}`)]),
+    files: purchaseFiles(dir, issueDate, [BILL_PDF, ...bill.proofFiles.map((name) => `${PROOF_DIR}/${name}`)]), bankOnly: false,
   };
 }
 
@@ -109,6 +112,7 @@ function ofExpense(expense: Expense): PackDocument {
     key: documentKey(ProofKind.Expense, dir), open: { kind: GapTargetKind.Expense, ref: dir }, kind: ProofKind.Expense, number: folderName(dir), party: supplier, category, date, currency, netCents,
     vatCents: expense.vatRate === null && expense.vatCents === 0 ? null : expense.vatCents, reclaimableVatCents: expenseReclaimable(expense), notSubjectToVatCents: 0, totalCents, paidOn: null,
     files: purchaseFiles(dir, date, expense.receiptFiles.map((name) => `${RECEIPT_DIR}/${name}`)),
+    bankOnly: expense.proof === ExpenseProof.BankLine && expense.receiptFiles.length === 0,
   };
 }
 
