@@ -61,7 +61,7 @@ export function expenseFromJson(dir: string, json: ExpenseJson): Expense {
 }
 
 /** Writes an expense over its existing expense.json object, keeping fields this module does not know. */
-export function expenseToJson(expense: Expense, existing: ExpenseJson = {}): ExpenseJson {
+export function expenseToJson(expense: Expense, { proof: _proof, ...existing }: ExpenseJson = {}): ExpenseJson {
   return {
     ...existing, supplier: expense.supplier, supplierVat: expense.supplierVat, date: expense.date, description: expense.description,
     category: expense.category, currency: expense.currency, net: expense.netCents / CENTS_PER_UNIT, vat: expense.vatCents / CENTS_PER_UNIT,

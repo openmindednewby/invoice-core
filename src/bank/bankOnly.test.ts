@@ -86,6 +86,55 @@ describe('fileBankOnly', () => {
   });
 });
 
+interface Failures {
+  replace?: (path: string) => boolean;
+  remove?: (path: string) => boolean;
+}
+
+function failingWhen(storage: InvoiceStorage, fails: Failures): InvoiceStorage {
+  const stop = (path: string): Promise<void> => Promise.reject(new Error(`stopped ${path}`));
+  return {
+    ...storage,
+    replace: (path, data) => (fails.replace?.(path) === true ? stop(path) : storage.replace(path, data)),
+    remove: (path) => (fails.remove?.(path) === true ? stop(path) : storage.remove(path)),
+  };
+}
+
+describe('fileBankOnly when a write fails', () => {
+  it('AC-42 with any rewrite of an expense failing, still files the batch, the proof being in the first write', async () => {
+    const storage = await storageWithTwoOpen();
+    const failing = failingWhen(storage, { replace: (path) => path.endsWith('expense.json') });
+
+    await fileBankOnly(failing, [ref(GAP_LINE)], CATEGORY);
+
+    const dir = (await readLedger(storage, MAIN_ACCOUNT)).find(({ key }) => key === GAP_LINE.key)?.proof?.ref ?? '';
+    expect((await readExpense(storage, dir)).proof).toBe(ExpenseProof.BankLine);
+  });
+
+  it('AC-42 with the batch record failing to save, rolls back every item', async () => {
+    const storage = await storageWithTwoOpen();
+    const before = await filedState(storage);
+    const failing = failingWhen(storage, { replace: (path) => path === 'bank/bank-only.json' });
+
+    const refused = fileBankOnly(failing, [ref(GAP_LINE), ref(SHOP_LINE)], CATEGORY);
+
+    await expect(refused).rejects.toThrow();
+    expect(await filedState(storage)).toEqual(before);
+  });
+
+  it('AC-42 with one rollback removal failing, rolls back the others and names the one left', async () => {
+    const storage = await storageWithTwoOpen();
+    const before = await filedState(storage);
+    let removes = 0;
+    const failing = failingWhen(storage, { replace: (path) => path === 'bank/bank-only.json', remove: () => (removes += 1) === 1 });
+
+    const refused = fileBankOnly(failing, [ref(GAP_LINE), ref(SHOP_LINE)], CATEGORY);
+
+    await expect(refused).rejects.toThrow('not rolled back');
+    expect((await filedState(storage)).expenseCount).toBe(before.expenseCount + 1);
+  });
+});
+
 describe('undoBankOnly', () => {
   it('AC-44 with a filed batch, removes its expenses and puts the lines back as they were', async () => {
     const storage = await storageWithTwoOpen();

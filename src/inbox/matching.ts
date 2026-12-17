@@ -129,7 +129,7 @@ function sureChoice(receipt: InboxReceipt, line: OpenLine, { records, broken }: 
 
 async function checkedChoice(storage: InvoiceStorage, receipt: InboxReceipt, { line, proven }: PickedLine, choice: LinkChoice | undefined): Promise<LinkChoice> {
   if (choice?.record === null) {
-    return choice;
+    return line.filedAs === null ? choice : { record: line.filedAs };
   }
   const costs = await readCostRecords(storage, proven);
   if (choice === undefined) {

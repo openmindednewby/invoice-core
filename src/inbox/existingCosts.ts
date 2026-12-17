@@ -53,7 +53,10 @@ export function existingCosts(receipt: InboxReceipt, lines: OpenLine[], records:
 }
 
 /** A new expense, or the one open record with the same file and the line's amount; null when the owner must choose. */
-export function safeChoice(existing: ExistingCost[], { line }: OpenLine): LinkChoice | null {
+export function safeChoice(existing: ExistingCost[], { line, filedAs }: OpenLine): LinkChoice | null {
+  if (filedAs !== null) {
+    return existing.every(({ ref }) => ref === filedAs.ref) ? { record: filedAs } : null;
+  }
   const [only, second] = existing;
   if (only === undefined) {
     return { record: null };

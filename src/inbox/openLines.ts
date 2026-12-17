@@ -2,10 +2,12 @@ import type { LedgerLine } from '../bank/bankLine';
 import { parseBocExport } from '../bank/bocExport';
 import { listBankAccounts, readLedger } from '../bank/ledgerStore';
 import { proofMissing } from '../bank/proof';
-import type { ProofKind } from '../bank/ProofKind';
+import { ProofKind } from '../bank/ProofKind';
 import { purchaseDate } from '../bank/purchaseDate';
+import { readExpense } from '../expenses/expenseFolder';
+import { ExpenseProof } from '../expenses/ExpenseProof';
 import type { InvoiceStorage } from '../storage';
-import type { InboxReceipt } from './receipt';
+import type { InboxReceipt, RecordRef } from './receipt';
 
 export const EURO = 'EUR';
 
@@ -13,6 +15,8 @@ export interface OpenLine {
   line: LedgerLine;
   purchasedOn: string;
   currency: string | null;
+  /** The expense a line was filed as with the bank line as its only proof; a receipt for the line goes on it. */
+  filedAs: RecordRef | null;
 }
 
 export interface BankLines {
@@ -27,6 +31,19 @@ export function recordKey({ kind, ref }: { kind: ProofKind; ref: string }): stri
 
 function takesReceipt(line: LedgerLine): boolean {
   return line.amountCents < 0 && line.proof === null && proofMissing(line);
+}
+
+async function bankOnlyExpense(storage: InvoiceStorage, { amountCents, proof }: LedgerLine): Promise<RecordRef | null> {
+  if (amountCents >= 0 || proof?.kind !== ProofKind.Expense || proof.files.length > 0) {
+    return null;
+  }
+  const expense = await readExpense(storage, proof.ref).catch(() => null);
+  return expense?.proof === ExpenseProof.BankLine && expense.receiptFiles.length === 0 ? { kind: ProofKind.Expense, ref: proof.ref } : null;
+}
+
+async function openOf(storage: InvoiceStorage, line: LedgerLine, currency: string | null): Promise<OpenLine[]> {
+  const filedAs = takesReceipt(line) ? null : await bankOnlyExpense(storage, line);
+  return takesReceipt(line) || filedAs !== null ? [{ line, purchasedOn: purchaseDate(line), currency, filedAs }] : [];
 }
 
 async function statementCurrency(storage: InvoiceStorage, path: string): Promise<string | null> {
@@ -55,7 +72,7 @@ export async function readBankLines(storage: InvoiceStorage, needsCurrency: bool
   const perAccount = await Promise.all((await listBankAccounts(storage)).map(async (account) => {
     const lines = await readLedger(storage, account);
     const currency = needsCurrency ? await accountCurrency(storage, lines) : null;
-    return { lines, open: lines.filter(takesReceipt).map((line) => ({ line, purchasedOn: purchaseDate(line), currency })) };
+    return { lines, open: (await Promise.all(lines.map((line) => openOf(storage, line, currency)))).flat() };
   }));
   return {
     open: perAccount.flatMap(({ open }) => open),

@@ -6,6 +6,7 @@ import { InvoiceError } from '../types';
 import type { FieldError } from '../types';
 import { isRealDate } from '../validate';
 import { readCategories } from './categories';
+import type { ExpenseProof } from './ExpenseProof';
 import { EXPENSE_JSON, EXPENSE_VAT_RATES, EXPENSES_DIR } from './expensePaths';
 import { expenseFromJson, expenseToJson } from './expenseFile';
 import type { Expense, ExpenseDetails, ExpenseInput, ExpenseJson } from './expenseFile';
@@ -86,10 +87,10 @@ export function newExpense(input: ExpenseInput, dir: string, recurringId: string
   return { ...input, dir, receiptFiles: [], paidBackOn: null, recurringId };
 }
 
-/** Files an expense with no receipt yet; recurringId is null for one added by hand. */
-export async function fileExpense(storage: InvoiceStorage, input: ExpenseInput, recurringId: string | null): Promise<Expense> {
+/** Files an expense with no receipt yet; recurringId is null for one added by hand, proof set when the bank line proves it. */
+export async function fileExpense(storage: InvoiceStorage, input: ExpenseInput, recurringId: string | null, proof?: ExpenseProof): Promise<Expense> {
   await checkExpenseInput(storage, input);
-  const draft = newExpense(input, '', recurringId);
+  const draft: Expense = { ...newExpense(input, '', recurringId), ...(proof === undefined ? {} : { proof }) };
   const dir = await writeFresh(storage, expenseDir(input.supplier, input.date), toJson(expenseToJson(draft)));
   return { ...draft, dir };
 }

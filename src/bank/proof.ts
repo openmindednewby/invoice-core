@@ -33,9 +33,9 @@ export function linkProof(storage: InvoiceStorage, target: LineRef, kind: ProofK
   return updateLedgerLine(storage, target.account, target.key, (line) => withProof(storage, line, kind, ref));
 }
 
-/** Links a line only while it needs proof and has no link, so a link made meanwhile by hand stays. */
+/** Links a line only while it needs proof and has no other link, so a link made meanwhile by hand stays; the same link gets its files again. */
 export function linkOpenLine(storage: InvoiceStorage, target: LineRef, kind: ProofKind, ref: string): Promise<LedgerLine> {
-  return updateLedgerLine(storage, target.account, target.key, (line) => (line.proof === null && needsProof(line) ? withProof(storage, line, kind, ref) : Promise.resolve(line)));
+  return updateLedgerLine(storage, target.account, target.key, (line) => ((line.proof === null || (line.proof.kind === kind && line.proof.ref === ref)) && needsProof(line) ? withProof(storage, line, kind, ref) : Promise.resolve(line)));
 }
 
 /** Removes a line's proof link. */

@@ -1,6 +1,6 @@
 import { readCategories } from '../expenses/categories';
 import type { ExpenseInput } from '../expenses/expenseFile';
-import { fileExpense, saveExpense } from '../expenses/expenseFolder';
+import { fileExpense } from '../expenses/expenseFolder';
 import { EXPENSE_JSON } from '../expenses/expensePaths';
 import { ExpenseProof } from '../expenses/ExpenseProof';
 import { readJsonList, toJson } from '../folder';
@@ -104,13 +104,24 @@ async function removeItem(storage: InvoiceStorage, { line, dir, before }: BankOn
   await storage.remove(`${dir}/${EXPENSE_JSON}`);
 }
 
+function errorsOf(error: unknown): FieldError[] {
+  return error instanceof InvoiceError ? error.errors : [{ path: 'batch', message: error instanceof Error ? error.message : String(error) }];
+}
+
+async function rollBack(storage: InvoiceStorage, items: BankOnlyItem[], error: unknown): Promise<never> {
+  const left: string[] = [];
+  for (const item of items) {
+    await removeItem(storage, item).catch(() => left.push(item.dir));
+  }
+  throw new InvoiceError([...errorsOf(error), ...left.map((dir) => ({ path: 'batch', message: `not rolled back: ${dir}` }))]);
+}
+
 async function fileOne(storage: InvoiceStorage, target: LineRef, category: string): Promise<BankOnlyItem> {
   const line = await findLine(storage, target);
   if (line === undefined) {
     throw new InvoiceError([{ path: 'key', message: `no bank line ${target.key}` }]);
   }
-  const filed = await fileExpense(storage, expenseOfLine(line, category), null);
-  await saveExpense(storage, { ...filed, proof: ExpenseProof.BankLine });
+  const filed = await fileExpense(storage, expenseOfLine(line, category), null, ExpenseProof.BankLine);
   const { kind, needsReview, why } = line;
   const item = { line: target, dir: filed.dir, json: (await storage.readText(`${filed.dir}/${EXPENSE_JSON}`)) ?? '', before: { kind, category: line.category, needsReview, why } };
   await updateLedgerLine(storage, target.account, target.key, (current) => linked(current, filed.dir, category)).catch(async (error: unknown) => {
@@ -129,16 +140,13 @@ export function fileBankOnly(storage: InvoiceStorage, lines: LineRef[], category
       for (const target of lines) {
         items.push(await fileOne(storage, target, category));
       }
+      const batches = await readBatches(storage);
+      const id = nextId(batches);
+      await storage.replace(BATCHES_JSON, toJson([...batches, { id, items }]));
+      return id;
     } catch (error) {
-      for (const item of items) {
-        await removeItem(storage, item);
-      }
-      throw error;
+      return rollBack(storage, items, error);
     }
-    const batches = await readBatches(storage);
-    const id = nextId(batches);
-    await storage.replace(BATCHES_JSON, toJson([...batches, { id, items }]));
-    return id;
   });
 }
 
