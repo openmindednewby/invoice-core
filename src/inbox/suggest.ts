@@ -6,6 +6,7 @@ import { areNear, daysBetween } from './nearDates';
 import { EURO, recordKey } from './openLines';
 import type { OpenLine } from './openLines';
 import type { ExistingCost, InboxReceipt, LineSuggestion, ReceiptSuggestions, RecordRef } from './receipt';
+import { isSenderVerified } from './senderVerified';
 import { SuggestionReason } from './SuggestionReason';
 
 const MOST_SUGGESTIONS = 5;
@@ -87,9 +88,9 @@ function sharesRecord({ record }: SureMatch, matches: SureMatch[]): boolean {
   return record !== null && matches.filter((other) => other.record !== null && recordKey(other.record) === recordKey(record)).length > 1;
 }
 
-/** The pairs where one line fits, nothing rivals it, the owner never undid it and no other line has or would take the cost. */
+/** The pairs where one line fits, nothing rivals it, the owner never undid it, no other line has or would take the cost and the sender is verified. */
 export function sureMatches(input: MatchInput): SureMatch[] {
-  return likelyMatches(input).filter((match, _, matches) => !sharesRecord(match, matches));
+  return likelyMatches(input).filter((match, _, matches) => !sharesRecord(match, matches) && isSenderVerified(match.receipt));
 }
 
 function doubtOfSameAmount(receipt: InboxReceipt, line: OpenLine): SuggestionReason | null {

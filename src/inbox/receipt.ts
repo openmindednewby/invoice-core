@@ -26,6 +26,8 @@ export interface ReceiptMail {
   sender: string;
   subject: string;
   date: string;
+  /** False when the mail failed its sender checks, so the app never links it by itself; missing counts as verified. */
+  senderVerified?: boolean;
 }
 
 export interface ReceiptSource {
