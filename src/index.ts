@@ -149,6 +149,7 @@ export type {
 export { ReceiptRoute } from './inbox/ReceiptRoute';
 export { ReceiptState } from './inbox/ReceiptState';
 export { INBOX_DIR, listInbox, readInboxReceipt } from './inbox/receiptStore';
+export { isSenderVerified } from './inbox/senderVerified';
 export { SuggestionReason } from './inbox/SuggestionReason';
 export { markNotPaidBack, markPaidBack, payBackTotal, toPayBack } from './expenses/payBack';
 export { addRecurring, endRecurring, listRecurring, runRecurring, skipRecurringMonth } from './expenses/recurring';

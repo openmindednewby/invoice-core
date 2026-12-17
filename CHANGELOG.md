@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Additions for the app screens (INV-YEARPACK-1 "Year pack for the accountant"):
+  - `ReceiptMail.senderVerified` (optional) is stored with the receipt. A receipt whose mail has it `false` is never linked by the matching: it stays waiting with its suggestions, and `linkReceipt` by hand still links it. Missing counts as verified, so 0.28.0 folders read and match as before. `isSenderVerified(receipt)` tells the app when to show "Sender not verified".
   - `recordRepayment(storage, date, amountCents, options)` and `recordRepaymentLine(storage, target, options)` take `{ id, lines }`. `lines` names the personal lines repaid, stored as `covers` in `bank/personal.json`; the amount must be what is left on them, and a repaid line is refused. Without `lines` the oldest are cleared first. The same `id` records once, and is refused after its repayment is cancelled.
   - `readOwnerDebt` also returns `purchases` (date, shop, amount and what is left of each line; a personal refund first lowers the purchases of its shop, then the oldest) and `history` (each repayment with the lines its money went to). `owner-owes-<year>.csv` gains the column `covers`.
   - `enteredCosts(storage, receiptId, line)` gives the expenses and bills that may already hold the cost, each with `linked` and `amountDiffers` (total or currency), and the folders that cannot be read.
