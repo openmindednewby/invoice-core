@@ -89,3 +89,23 @@ describe('signatureHtml AC-10', () => {
     expect(html).not.toContain('" onerror="');
   });
 });
+
+function betweenLogoAndName(html: string): string {
+  const logoEnd = html.indexOf('>', html.indexOf('<img'));
+  return html.slice(logoEnd, html.indexOf('Sam Sample', logoEnd));
+}
+
+describe('signatureHtml looks as named on the pick page', () => {
+  it('in look A, puts the logo in a cell beside the lines', () => {
+    const html = signatureHtml({ ...PARTS, look: 'A' as SignatureLook });
+
+    expect(betweenLogoAndName(html)).toContain('</td><td');
+    expect(betweenLogoAndName(html)).not.toContain('</tr>');
+  });
+
+  it('in look B, puts the logo in a row above the lines', () => {
+    const html = signatureHtml({ ...PARTS, look: 'B' as SignatureLook });
+
+    expect(betweenLogoAndName(html)).toContain('</tr><tr>');
+  });
+});

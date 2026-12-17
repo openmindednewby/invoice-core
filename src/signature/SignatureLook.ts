@@ -1,5 +1,5 @@
 export const enum SignatureLook {
-  Stacked = 'A',
-  SideBySide = 'B',
+  SideBySide = 'A',
+  Stacked = 'B',
   Compact = 'C',
 }
