@@ -93,7 +93,7 @@ function expenseOfLine(line: LedgerLine, category: string): ExpenseInput {
 function linked(line: LedgerLine, dir: string, category: string): Promise<LedgerLine> {
   refuse(isOpenOutgoing(line) ? [] : [{ path: 'key', message: `bank line ${line.key} is no longer open` }]);
   return Promise.resolve({
-    ...line, kind: LineKind.Expense, category, needsReview: false, why: { source: ClassSource.Manual, match: null }, proof: { kind: ProofKind.Expense, ref: dir, files: [] },
+    ...line, kind: LineKind.Expense, category, needsReview: false, why: { source: ClassSource.Manual, match: null }, proof: { kind: ProofKind.Expense, ref: dir, files: [], bankLine: true },
   });
 }
 

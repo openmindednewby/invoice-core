@@ -68,6 +68,11 @@ export function expenseFolderDate(path: string, year: string): string | null {
   return isRealDate(date) && yearOf(date) === year ? date : null;
 }
 
+/** Whether documents are there and each is an expense proven by its bank line alone. */
+export function allBankOnly(documents: PackDocument[]): boolean {
+  return documents.length > 0 && documents.every(({ bankOnly }) => bankOnly);
+}
+
 /** The key a bank line's link and a document share. */
 export function documentKey(kind: ProofKind, ref: string): string {
   return `${kind}:${ref}`;

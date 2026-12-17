@@ -8,7 +8,7 @@ import { InvoiceError } from '../types';
 import { isRealDate } from '../validate';
 import { coverageOf, loadAccounts, quietMonths } from './packBank';
 import type { PackAccount, StatementCoverage } from './packBank';
-import { documentKey, expenseFolderDate, loadDocuments, monthOf, yearOf } from './packDocuments';
+import { allBankOnly, documentKey, expenseFolderDate, loadDocuments, monthOf, yearOf } from './packDocuments';
 import type { PackDocument } from './packDocuments';
 
 type DocumentRef = Pick<ProofLink, 'kind' | 'ref'>;
@@ -44,9 +44,10 @@ function filesOf(documents: PackDocument[], year: string): string[] {
   return [...new Set(documents.flatMap(({ date, files }) => files.map(({ to }) => (yearOf(date) === year ? to : `in the ${yearOf(date)} pack`))))];
 }
 
-function liveProof({ proof }: LedgerLine, [first]: DocumentRef[], notFound: string[], files: string[]): ProofLink | null {
+function liveProof({ proof }: LedgerLine, [first]: DocumentRef[], notFound: string[], documents: PackDocument[], files: string[]): ProofLink | null {
   const linkHolds = proof !== null && !notFound.includes(proof.ref);
-  return first === undefined || !(linkHolds || notFound.length === 0) ? null : { kind: first.kind, ref: first.ref, files };
+  const bankLine = allBankOnly(documents) ? { bankLine: true } : {};
+  return first === undefined || !(linkHolds || notFound.length === 0) ? null : { kind: first.kind, ref: first.ref, files, ...bankLine };
 }
 
 function packLine(line: LedgerLine, accountFolder: string, byKey: Map<string, PackDocument>, year: string): PackLine {
@@ -56,7 +57,7 @@ function packLine(line: LedgerLine, accountFolder: string, byKey: Map<string, Pa
   const files = filesOf(documents, year);
   const ofOtherYears = documents.filter(({ date }) => yearOf(date) !== year).flatMap((document) => document.files.map(({ from }) => from));
   return {
-    line: { ...line, invoiceNumbers: paysNamedInvoices(line) ? line.invoiceNumbers : [], proof: liveProof(line, refs, notFound, files) }, accountFolder, documents, notFound, files,
+    line: { ...line, invoiceNumbers: paysNamedInvoices(line) ? line.invoiceNumbers : [], proof: liveProof(line, refs, notFound, documents, files) }, accountFolder, documents, notFound, files,
     filesToCheck: documents.length === 0 ? (line.proof?.files ?? []) : ofOtherYears,
   };
 }
