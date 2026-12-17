@@ -30,6 +30,8 @@ export interface ProofLink {
   kind: ProofKind;
   ref: string;
   files: string[];
+  /** Set when the linked expense has no receipt and the bank line is its proof. */
+  bankLine?: boolean;
 }
 
 export interface LineClass {

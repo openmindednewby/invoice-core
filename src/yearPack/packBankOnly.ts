@@ -6,7 +6,7 @@ import { textCell } from '../exportCsv';
 import { centsToAmount } from '../money';
 import { GapTargetKind } from './GapTargetKind';
 import type { PackData, PackLine } from './packData';
-import { monthOf } from './packDocuments';
+import { allBankOnly, monthOf } from './packDocuments';
 import type { BankOnlyLine } from './previewTypes';
 
 const COLUMNS = ['date', 'account', 'description', 'amount', 'category', 'expense'];
@@ -14,7 +14,7 @@ const BANK_ONLY_CSV = 'bank-only.csv';
 
 /** Whether a line is proven by its bank line alone: every document it is linked to is an expense with no receipt filed that way. */
 export function isBankOnlyLine({ documents }: PackLine): boolean {
-  return documents.length > 0 && documents.every(({ bankOnly }) => bankOnly);
+  return allBankOnly(documents);
 }
 
 /** The lines of the year whose only proof is the bank line, oldest first. */

@@ -56,8 +56,9 @@ function pathGap(reason: GapReason, path: string, details: GapDetails): YearPack
 }
 
 /** The gaps of bank lines and documents: lines to sort, lines with no known document, and expenses with no receipt. */
-export function recordGapsOf({ lines, documents }: PackData): RecordGap[] {
-  const namedByLine = new Set(lines.filter((line) => reasonOf(line) === GapReason.NoDocument || isBankOnlyLine(line)).flatMap((line) => line.documents));
+export function recordGapsOf({ lines, documents, linesOfOtherYears }: PackData): RecordGap[] {
+  const named = [...lines.filter((line) => reasonOf(line) === GapReason.NoDocument), ...[...lines, ...linesOfOtherYears].filter(isBankOnlyLine)];
+  const namedByLine = new Set(named.flatMap((line) => line.documents));
   const noReceipt = documents.filter((document) => document.kind === ProofKind.Expense && document.files.length === 0 && !namedByLine.has(document));
   return [
     ...lines.flatMap(lineGap),
