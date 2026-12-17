@@ -1,3 +1,4 @@
+import { WEBSITE_REFUSAL, websiteHref } from './signature/website';
 import type { FieldError } from './types';
 
 const MAX_RATE = 100;
@@ -24,13 +25,19 @@ function lines(prefix: string, data: Record<string, unknown>, keys: string[]): F
     .map((key) => ({ path: `${prefix}.${key}`, message: 'must be a list of text lines' }));
 }
 
+function websiteErrors(website: unknown): FieldError[] {
+  const refused = typeof website === 'string' && website.trim() !== '' && websiteHref(website) === null;
+  return refused ? [WEBSITE_REFUSAL] : [];
+}
+
 /** Checks the shape of company.json. */
 export function companyShape(company: object): FieldError[] {
   const data = company as Record<string, unknown>;
   return [
     ...required('company', data, ['name', 'regNo', 'vatNumber', 'bank', 'iban', 'bic']),
-    ...strings('company', data, ['logo', 'template', 'layout']),
+    ...strings('company', data, ['logo', 'template', 'layout', 'website']),
     ...lines('company', data, ['addressLines']),
+    ...websiteErrors(data.website),
   ];
 }
 
