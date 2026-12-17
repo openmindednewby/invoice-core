@@ -48,6 +48,8 @@ export interface ReceiptLink extends LineRef {
   record: RecordRef | null;
   created: NewExpense | null;
   attachedAs: string | null;
+  /** Set when the record was an expense proven by its bank line alone, so an undo makes it that again. */
+  bankOnly?: boolean;
 }
 
 export interface LinkChoice {

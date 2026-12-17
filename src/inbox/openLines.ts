@@ -1,7 +1,7 @@
 import type { LedgerLine } from '../bank/bankLine';
 import { parseBocExport } from '../bank/bocExport';
 import { listBankAccounts, readLedger } from '../bank/ledgerStore';
-import { proofMissing } from '../bank/proof';
+import { needsProof, proofMissing } from '../bank/proof';
 import { ProofKind } from '../bank/ProofKind';
 import { purchaseDate } from '../bank/purchaseDate';
 import { readExpense } from '../expenses/expenseFolder';
@@ -33,8 +33,10 @@ function takesReceipt(line: LedgerLine): boolean {
   return line.amountCents < 0 && line.proof === null && proofMissing(line);
 }
 
-async function bankOnlyExpense(storage: InvoiceStorage, { amountCents, proof }: LedgerLine): Promise<RecordRef | null> {
-  if (amountCents >= 0 || proof?.kind !== ProofKind.Expense || proof.files.length > 0) {
+/** The expense a company cost line was filed as with the bank line as its only proof; null for any other line. */
+export async function bankOnlyExpense(storage: InvoiceStorage, line: LedgerLine): Promise<RecordRef | null> {
+  const { amountCents, proof } = line;
+  if (!needsProof(line) || amountCents >= 0 || proof?.kind !== ProofKind.Expense || proof.files.length > 0) {
     return null;
   }
   const expense = await readExpense(storage, proof.ref).catch(() => null);

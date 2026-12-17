@@ -1,15 +1,17 @@
 import type { LedgerLine } from '../bank/bankLine';
 import { findLine, listBankAccounts, readLedger } from '../bank/ledgerStore';
-import { linkOpenLine, proofFiles, unlinkProofOf } from '../bank/proof';
+import { linkOpenLine, linkProof, proofFiles, unlinkProofOf } from '../bank/proof';
 import { ProofKind } from '../bank/ProofKind';
 import { BILL_JSON } from '../bills/billFolder';
-import { checkExpenseInput } from '../expenses/expenseFolder';
-import { EXPENSE_JSON } from '../expenses/expensePaths';
+import { checkExpenseInput, readExpense, saveExpense } from '../expenses/expenseFolder';
+import { EXPENSE_JSON, expenseLock } from '../expenses/expensePaths';
+import { ExpenseProof } from '../expenses/ExpenseProof';
 import { sameBytes } from '../folder';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
 import { expenseOf, filedDirs, fileNewExpense, removeNewExpense } from './filedExpense';
 import type { LinkedBy } from './LinkedBy';
+import { bankOnlyExpense } from './openLines';
 import type { InboxReceipt, NewExpense, ReceiptLink, RecordRef } from './receipt';
 import { ReceiptState } from './ReceiptState';
 import { saveReceipt, withUndone } from './receiptStore';
@@ -21,9 +23,14 @@ interface FiledLink extends ReceiptLink {
   record: RecordRef;
 }
 
+async function restoreBankOnly(storage: InvoiceStorage, link: ReceiptLink, { ref }: RecordRef): Promise<void> {
+  await storage.withLock(expenseLock(ref), async () => saveExpense(storage, { ...(await readExpense(storage, ref)), proof: ExpenseProof.BankLine }));
+  await linkProof(storage, link, ProofKind.Expense, ref);
+}
+
 async function putBack(storage: InvoiceStorage, receipt: InboxReceipt, link: ReceiptLink, undoneLines = receipt.undoneLines): Promise<InboxReceipt> {
   if (link.record !== null) {
-    await unlinkProofOf(storage, link, link.record.ref);
+    await (link.bankOnly === true ? restoreBankOnly(storage, link, link.record) : unlinkProofOf(storage, link, link.record.ref));
   }
   return saveReceipt(storage, { ...receipt, state: ReceiptState.Waiting, link: null, undoneLines });
 }
@@ -91,7 +98,8 @@ export async function startLink(storage: InvoiceStorage, receipt: InboxReceipt, 
   const bytes = await originalBytes(storage, receipt);
   const isThere = record !== null && (await holdsFile(storage, record, bytes));
   const attachedAs = isThere ? null : await plannedName(storage, record, receipt);
-  const link: ReceiptLink = { account: line.account, key: line.key, by, record, created, attachedAs };
+  const bankOnly = record !== null && (await bankOnlyExpense(storage, line))?.ref === record.ref;
+  const link: ReceiptLink = { account: line.account, key: line.key, by, record, created, attachedAs, ...(bankOnly ? { bankOnly } : {}) };
   return finishLink(storage, await saveReceipt(storage, { ...receipt, state: ReceiptState.Linking, link }), link);
 }
 
