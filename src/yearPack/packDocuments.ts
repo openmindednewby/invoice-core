@@ -1,7 +1,7 @@
 import { ProofKind } from '../bank/ProofKind';
-import { folderName } from '../bills/billExport';
+import { folderName, withExportDirs } from '../bills/billExport';
+import type { ExportedBill } from '../bills/billExport';
 import { vatSplitMissing } from '../bills/billFile';
-import type { Bill } from '../bills/billFile';
 import { BILL_JSON, BILL_PDF, listBills } from '../bills/billFolder';
 import { PROOF_DIR } from '../bills/billProof';
 import type { Expense } from '../expenses/expenseFile';
@@ -78,8 +78,8 @@ export function documentKey(kind: ProofKind, ref: string): string {
   return `${kind}:${ref}`;
 }
 
-function purchaseFiles(dir: string, date: string, names: string[]): FileCopy[] {
-  return names.map((name) => ({ from: `${dir}/${name}`, to: `${monthOf(date)}/purchases/${folderName(dir)}/${name}` }));
+function purchaseFiles(dir: string, date: string, names: string[], exportDir = dir): FileCopy[] {
+  return names.map((name) => ({ from: `${dir}/${name}`, to: `${monthOf(date)}/purchases/${folderName(exportDir)}/${name}` }));
 }
 
 interface PaidRecord {
@@ -100,14 +100,14 @@ function ofInvoice({ record, paidOn }: PaidRecord): PackDocument {
   };
 }
 
-function ofBill(bill: Bill): PackDocument {
+function ofBill({ bill, exportDir }: ExportedBill): PackDocument {
   const { dir, number, supplier, issueDate, currency, totalCents } = bill;
   const split = vatSplitMissing(bill)
     ? { netCents: null, vatCents: null, reclaimableVatCents: null, notSubjectToVatCents: null }
     : { netCents: bill.netCents, vatCents: bill.vatCents, reclaimableVatCents: billReclaimable(bill), notSubjectToVatCents: bill.notSubjectToVatCents };
   return {
     key: documentKey(ProofKind.Bill, dir), open: { kind: GapTargetKind.Bill, ref: dir }, kind: ProofKind.Bill, number, party: supplier, category: null, date: issueDate, currency, ...split, totalCents, paidOn: bill.paidOn,
-    files: purchaseFiles(dir, issueDate, [BILL_PDF, ...bill.proofFiles.map((name) => `${PROOF_DIR}/${name}`)]), bankOnly: false,
+    files: purchaseFiles(dir, issueDate, [BILL_PDF, ...bill.proofFiles.map((name) => `${PROOF_DIR}/${name}`)], exportDir), bankOnly: false,
   };
 }
 
@@ -127,7 +127,7 @@ export async function loadDocuments(storage: InvoiceStorage): Promise<PackDocume
   const invoices = await Promise.all(issued.records.map((record) => withPayment(storage, record)));
   const undatedBills = bills.bills.filter((bill) => !isRealDate(bill.issueDate)).map((bill) => bill.dir);
   const undatedExpenses = expenses.expenses.filter((expense) => !isRealDate(expense.date)).map((expense) => expense.dir);
-  const documents = [...invoices.map(ofInvoice), ...bills.bills.map(ofBill), ...expenses.expenses.map(ofExpense)]
+  const documents = [...invoices.map(ofInvoice), ...withExportDirs(bills.bills).map(ofBill), ...expenses.expenses.map(ofExpense)]
     .filter((document) => isRealDate(document.date))
     .sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
   return {

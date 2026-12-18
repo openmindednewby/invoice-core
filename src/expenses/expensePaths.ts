@@ -6,16 +6,15 @@ export const RECURRING_JSON = `${EXPENSES_DIR}/recurring.json`;
 export const EXPENSE_VAT_RATES: readonly number[] = [19, 9, 5, 0];
 const FIRST_COPY = 2;
 
-/** base, or base-2, base-3 ... the first one not taken. */
+/** base, or base-2, base-3 ... the first one whose lower-case form is not taken. */
 export function firstFree(base: string, taken: Set<string>): string {
-  if (!taken.has(base)) {
-    return base;
-  }
+  let candidate = base;
   let copy = FIRST_COPY;
-  while (taken.has(`${base}-${copy}`)) {
+  while (taken.has(candidate.toLowerCase())) {
+    candidate = `${base}-${copy}`;
     copy += 1;
   }
-  return `${base}-${copy}`;
+  return candidate;
 }
 
 /** The lock name for one expense folder. */

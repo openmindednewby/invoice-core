@@ -86,6 +86,8 @@ export { vatSplitMissing } from './bills/billFile';
 export type { Bill, BillInput, PayTo } from './bills/billFile';
 export { addBill, BILL_JSON, BILL_PDF, billDir, BILLS_DIR, listBills, readBill } from './bills/billFolder';
 export type { BillList } from './bills/billFolder';
+export { updateBill } from './bills/editBill';
+export type { BillEdit, EditBillOptions } from './bills/editBill';
 export { prefillBillFromText } from './bills/billPrefill';
 export type { BillPrefill } from './bills/billPrefill';
 export { addProof, isProofFile, markBillPaid, markBillUnpaid, PROOF_DIR } from './bills/billProof';

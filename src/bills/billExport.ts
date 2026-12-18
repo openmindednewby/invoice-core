@@ -2,13 +2,14 @@ import { createZip } from '@dloizides/utils/zip';
 import type { ZipEntry } from '@dloizides/utils/zip';
 
 import { csvText } from '../csvText';
+import { firstFree } from '../expenses/expensePaths';
 import { textCell } from '../exportCsv';
 import { centsToAmount } from '../money';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
 import { isRealDate } from '../validate';
 import { copyFiles } from '../zipFiles';
-import { BILL_JSON, BILL_PDF, BILLS_DIR, listBills, readBill } from './billFolder';
+import { BILL_JSON, BILL_PDF, BILLS_DIR, currentDir, listBills, readBill } from './billFolder';
 import { PROOF_DIR } from './billProof';
 import type { Bill } from './billFile';
 
@@ -36,6 +37,21 @@ export function billsCsv(bills: Bill[]): string {
   return csvText(HEADER, bills.map(toRow));
 }
 
+export interface ExportedBill {
+  bill: Bill;
+  exportDir: string;
+}
+
+/** Each bill with the folder it gets in an export, named after its details now and used by no other bill. */
+export function withExportDirs(bills: Bill[]): ExportedBill[] {
+  const taken = new Set<string>();
+  return bills.map((bill) => {
+    const exportDir = firstFree(currentDir(bill), taken);
+    taken.add(exportDir.toLowerCase());
+    return { bill, exportDir };
+  });
+}
+
 export async function billEntries(storage: InvoiceStorage, bill: Bill, under: string): Promise<ZipEntry[]> {
   const names = [BILL_PDF, BILL_JSON, ...bill.proofFiles.map((name) => `${PROOF_DIR}/${name}`)];
   return (await copyFiles(storage, names.map((name) => ({ from: `${bill.dir}/${name}`, to: `${under}/${name}` })))).entries;
@@ -49,7 +65,7 @@ export function folderName(dir: string): string {
 /** One bill with its PDF, bill.json and proofs, as a zip. */
 export async function exportBillZip(storage: InvoiceStorage, dir: string): Promise<BillZip> {
   const bill = await readBill(storage, dir);
-  const name = folderName(dir);
+  const name = folderName(currentDir(bill));
   return { fileName: `bill-${name}.zip`, bytes: createZip(await billEntries(storage, bill, name)) };
 }
 
@@ -74,7 +90,7 @@ export async function exportBillsZip(storage: InvoiceStorage, from: string, to: 
   checkRange(from, to);
   const bills = await billsIn(storage, from, to);
   const base = `bills-${from}-to-${to}`;
-  const entries = await Promise.all(bills.map((bill) => billEntries(storage, bill, bill.dir.slice(BILLS_DIR.length + 1))));
+  const entries = await Promise.all(withExportDirs(bills).map(({ bill, exportDir }) => billEntries(storage, bill, exportDir.slice(BILLS_DIR.length + 1))));
   const csv = { path: `${base}.csv`, bytes: new TextEncoder().encode(billsCsv(bills)) };
   return { fileName: `${base}.zip`, count: bills.length, bytes: createZip([csv, ...entries.flat()]) };
 }

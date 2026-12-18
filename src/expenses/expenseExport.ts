@@ -1,7 +1,7 @@
 import { createZip } from '@dloizides/utils/zip';
 import type { ZipEntry } from '@dloizides/utils/zip';
 
-import { billEntries, billsIn, checkRange } from '../bills/billExport';
+import { billEntries, billsIn, checkRange, withExportDirs } from '../bills/billExport';
 import type { Bill } from '../bills/billFile';
 import { csvText } from '../csvText';
 import { textCell } from '../exportCsv';
@@ -84,7 +84,7 @@ export async function exportCostsZip(storage: InvoiceStorage, from: string, to: 
   const base = `costs-${from}-to-${to}`;
   const csv = { path: `${base}.csv`, bytes: new TextEncoder().encode(costsCsv(bills, expenses, await readCategories(storage))) };
   const files = await Promise.all([
-    ...bills.map((bill) => billEntries(storage, bill, bill.dir)),
+    ...withExportDirs(bills).map(({ bill, exportDir }) => billEntries(storage, bill, exportDir)),
     ...expenses.map((expense) => expenseEntries(storage, expense)),
   ]);
   return { fileName: `${base}.zip`, bytes: createZip([csv, ...files.flat()]), billCount: bills.length, expenseCount: expenses.length };

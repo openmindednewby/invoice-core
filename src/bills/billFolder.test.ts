@@ -1,21 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { createMemoryStorage } from '../memoryStorage';
-import { FILED_BILL_JSON, PDF_BYTES } from '../testing/billFixtures';
+import { billInput as input, FILED_BILL_JSON, PDF_BYTES } from '../testing/billFixtures';
 import { BillStatus } from './BillStatus';
 import { addBill, billDir, listBills, readBill } from './billFolder';
 import { vatSplitMissing } from './billFile';
-import type { BillInput } from './billFile';
 
 const FILED_DIR = 'bills/2026/example-26223';
-
-function input(overrides: Partial<BillInput> = {}): BillInput {
-  return {
-    supplier: 'Example Supplier', supplierVat: '10000001X', number: '26300', issueDate: '2026-11-10', dueDate: '2026-11-30', currency: 'EUR',
-    netCents: 10000, vatCents: 1900, notSubjectToVatCents: 0, totalCents: 11900,
-    payTo: { bank: 'Example Bank', iban: 'CY17002001280000001200527600', swift: 'EXBKCY2N' }, ...overrides,
-  };
-}
 
 describe('listBills', () => {
   it('with a bill filed by hand, reads it without re-entry', async () => {
@@ -79,6 +70,44 @@ describe('addBill', () => {
     const adding = addBill(storage, new TextEncoder().encode('other'), input());
 
     await expect(adding).rejects.toMatchObject({ errors: [expect.objectContaining({ path: 'number' })] });
+  });
+
+  it('with the number filed under a folder of another name and year, refuses and names the number', async () => {
+    const number = '26300';
+    const storage = createMemoryStorage({ 'bills/2025/example-99/bill.json': JSON.stringify({ supplier: 'Example Supplier', number }) });
+
+    const adding = addBill(storage, PDF_BYTES, input({ number }));
+
+    await expect(adding).rejects.toMatchObject({ errors: [{ path: 'number', message: `bill ${number} from this supplier is already filed` }] });
+    expect(await storage.list('bills/2026')).toEqual([]);
+  });
+
+  it('with a folder name taken by a bill that now has another number, files under the next free name', async () => {
+    const takenJson = JSON.stringify({ supplier: 'Example Supplier', number: '555' });
+    const storage = createMemoryStorage({ 'bills/2026/example-26300/bill.json': takenJson, 'bills/2026/example-26300-2/bill.json': takenJson.replace('555', '556') });
+
+    const bill = await addBill(storage, PDF_BYTES, input({ number: '26300' }));
+
+    expect({ dir: bill.dir, read: (await readBill(storage, bill.dir)).number, taken: await storage.readText('bills/2026/example-26300/bill.json') })
+      .toEqual({ dir: 'bills/2026/example-26300-3', read: '26300', taken: takenJson });
+  });
+
+  it('with a folder name taken in other letter case, files under the next free name', async () => {
+    const storage = createMemoryStorage({ 'bills/2026/example-A1/bill.json': JSON.stringify({ supplier: 'Example Supplier', number: '555' }) });
+
+    const bill = await addBill(storage, PDF_BYTES, input({ number: 'a1' }));
+
+    expect(bill.dir).toBe('bills/2026/example-a1-2');
+  });
+
+  it('with a folder name taken by a bill that cannot be read, refuses and keeps its file', async () => {
+    const broken = '{ nope';
+    const storage = createMemoryStorage({ 'bills/2026/example-26300/bill.json': broken });
+
+    const adding = addBill(storage, PDF_BYTES, input({ number: '26300' }));
+
+    await expect(adding).rejects.toMatchObject({ errors: [expect.objectContaining({ path: 'number' })] });
+    expect(await storage.readText('bills/2026/example-26300/bill.json')).toBe(broken);
   });
 
   it('with no due date, saves the bill with a null due date', async () => {
