@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Edit a saved bill (INV-BILL-EDIT-1 "Edit the details of a saved bill"):
+  - `updateBill(storage, dir, input)` corrects the details in `bill.json` with the checks of `addBill`, and refuses an issue date after the paid date of a paid bill. The folder, PDF, proofs, paid state and unknown fields stay. Each edit is added to `edits` in `bill.json` as `{ at, fields, before }`, in the field names and euro amounts of the file; no change writes nothing.
+  - `addBill` and `updateBill` refuse a number another bill of the same supplier has, with an issue date in the same year, read from every `bill.json`; a supplier may start its numbers again each year. An edit that leaves supplier, number and issue year alone is not refused for a bill that already shares them. `addBill` files under `<folder>-2`, `-3` ... when the folder name is taken by a bill with another number.
+  - The zips of one bill, of bills and of costs, and the year pack, name a bill's folder after its supplier, number and year now, not after its folder in `bills/`.
+  - Saving a bill keeps unknown fields inside `payTo`.
 - Additions for the app screens (INV-YEARPACK-1 "Year pack for the accountant"):
   - `ReceiptMail.senderVerified` (optional) is stored with the receipt. A receipt whose mail has it `false` is never linked by the matching: it stays waiting with its suggestions, and `linkReceipt` by hand still links it. Missing counts as verified, so 0.28.0 folders read and match as before. `isSenderVerified(receipt)` tells the app when to show "Sender not verified".
   - `recordRepayment(storage, date, amountCents, options)` and `recordRepaymentLine(storage, target, options)` take `{ id, lines }`. `lines` names the personal lines repaid, stored as `covers` in `bank/personal.json`; the amount must be what is left on them, and a repaid line is refused. Without `lines` the oldest are cleared first. The same `id` records once, and is refused after its repayment is cancelled.

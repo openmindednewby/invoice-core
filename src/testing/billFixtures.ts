@@ -1,3 +1,5 @@
+import type { BillInput } from '../bills/billFile';
+
 const SUPPLIER_HEAD = [
   'V.A.T. Reg. No. 10000001X T.I.C. 12000001T Please remit payment to:',
   'Bank: Example Bank SWIFT: EXBKCY2N A/C No: 000111222333 IBAN: CY17002001280000001200527600',
@@ -33,6 +35,15 @@ export const FILED_BILL_JSON = JSON.stringify({
 }, null, 2);
 
 export const PDF_BYTES = new TextEncoder().encode('%PDF-1.4 bill');
+
+/** A valid synthetic bill input with any field overridden. */
+export function billInput(overrides: Partial<BillInput> = {}): BillInput {
+  return {
+    supplier: 'Example Supplier', supplierVat: '10000001X', number: '26300', issueDate: '2026-11-10', dueDate: '2026-11-30', currency: 'EUR',
+    netCents: 10000, vatCents: 1900, notSubjectToVatCents: 0, totalCents: 11900,
+    payTo: { bank: 'Example Bank', iban: 'CY17002001280000001200527600', swift: 'EXBKCY2N' }, ...overrides,
+  };
+}
 
 const CENTRAL_SIG = 0x02014b50;
 const END_SIZE = 22;

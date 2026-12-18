@@ -44,8 +44,12 @@ export function cents(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? Math.round(value * CENTS_PER_UNIT) : 0;
 }
 
+function objectOf(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+}
+
 function payToOf(value: unknown): PayTo {
-  const raw = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+  const raw = objectOf(value);
   const accountName = text(raw.accountName);
   const details = { bank: text(raw.bank), iban: text(raw.iban), swift: text(raw.swift) };
   return accountName === '' ? details : { accountName, ...details };
@@ -81,7 +85,7 @@ export function billToJson(bill: Bill, existing: BillJson = {}): BillJson {
   return {
     ...existing, supplier: bill.supplier, supplierVat: bill.supplierVat, number: bill.number, issueDate: bill.issueDate, dueDate: bill.dueDate,
     currency: bill.currency, net: bill.netCents / CENTS_PER_UNIT, vat: bill.vatCents / CENTS_PER_UNIT,
-    notSubjectToVat: bill.notSubjectToVatCents / CENTS_PER_UNIT, total: bill.totalCents / CENTS_PER_UNIT, payTo: bill.payTo,
+    notSubjectToVat: bill.notSubjectToVatCents / CENTS_PER_UNIT, total: bill.totalCents / CENTS_PER_UNIT, payTo: { ...objectOf(existing.payTo), accountName: undefined, ...payToOf(bill.payTo) },
     status: bill.status, paidOn: bill.paidOn, proofFiles: bill.proofFiles,
   };
 }

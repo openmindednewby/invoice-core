@@ -27,6 +27,8 @@ schedules/<clientId>-<year>.json          12 months, each a draft until issued
 invoices/<year>/<number>/invoice.json     immutable record
 invoices/<year>/<number>/<number>.pdf     the PDF; never replaced
 invoices/<year>/<number>/status.json      payment date; the only file here that may change
+bills/<year>/<supplier>-<number>/bill.json  a received bill and its `edits`; the folder keeps its name after an edit
+bills/<year>/<supplier>-<number>/bill.pdf   its PDF, never changed; payment proofs are in proof/
 inbox/<id>/receipt.json                   a collected receipt: state, source, values read, link
 inbox/<id>/original.<ext>                 its file, unchanged; none for a mail to download from the supplier
 bank/personal.json                        earlier kind of each personal line, and the owner's repayments
@@ -57,6 +59,10 @@ Invoices number `2030-001`, credit notes `CN-2030-001`, each gap-free per year o
 ## Year pack
 
 `exportYearPack(storage, year, today)` builds the accountant's zip: a folder per month, `summary-<year>.xlsx`, and a `missing.csv` in each month with gaps. `yearPackPreview(storage, year, today)` gives, before saving, the dates the statements cover, the numbers of the year and of each month, and every gap with what to open. The same gap list makes each `missing.csv`; a gap with no known date is in one at the top of the zip. Replaced invoices and drafts are left out.
+
+## Bills
+
+`addBill` files a received bill and `updateBill(storage, dir, input)` corrects its details. The folder name is only where the bill was first filed: read supplier, number and year from `bill.json` (`readBill`, `listBills`). A number is used once per supplier and issue year.
 
 ## Receipt inbox
 
