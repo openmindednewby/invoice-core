@@ -62,7 +62,7 @@ Invoices number `2030-001`, credit notes `CN-2030-001`, each gap-free per year o
 
 ## Bills
 
-`addBill` files a received bill and `updateBill(storage, dir, input)` corrects its details. The folder name is only where the bill was first filed: read supplier, number and year from `bill.json` (`readBill`, `listBills`). A number is used once per supplier, across all years.
+`addBill` files a received bill and `updateBill(storage, dir, input)` corrects its details. The folder name is only where the bill was first filed: read supplier, number and year from `bill.json` (`readBill`, `listBills`). A number is used once per supplier and issue year.
 
 ## Receipt inbox
 

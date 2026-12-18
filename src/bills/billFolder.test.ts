@@ -72,14 +72,24 @@ describe('addBill', () => {
     await expect(adding).rejects.toMatchObject({ errors: [expect.objectContaining({ path: 'number' })] });
   });
 
-  it('with the number filed under a folder of another name and year, refuses and names the number', async () => {
+  it('with the number filed in the same issue year under a folder of another name and year, refuses and names the number', async () => {
     const number = '26300';
-    const storage = createMemoryStorage({ 'bills/2025/example-99/bill.json': JSON.stringify({ supplier: 'Example Supplier', number }) });
+    const storage = createMemoryStorage({ 'bills/2025/example-99/bill.json': JSON.stringify({ supplier: 'Example Supplier', number, issueDate: '2026-01-05' }) });
 
-    const adding = addBill(storage, PDF_BYTES, input({ number }));
+    const adding = addBill(storage, PDF_BYTES, input({ number, issueDate: '2026-11-10' }));
 
     await expect(adding).rejects.toMatchObject({ errors: [{ path: 'number', message: `bill ${number} from this supplier is already filed` }] });
     expect(await storage.list('bills/2026')).toEqual([]);
+  });
+
+  it('with the same number in another year, files both', async () => {
+    const number = '26300';
+    const storage = createMemoryStorage();
+    await addBill(storage, PDF_BYTES, input({ number, issueDate: '2025-11-10' }));
+
+    const bill = await addBill(storage, PDF_BYTES, input({ number, issueDate: '2026-11-10' }));
+
+    expect({ dir: bill.dir, count: (await listBills(storage)).bills.length }).toEqual({ dir: 'bills/2026/example-26300', count: 2 });
   });
 
   it('with a folder name taken by a bill that now has another number, files under the next free name', async () => {

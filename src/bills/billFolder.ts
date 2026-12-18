@@ -31,13 +31,17 @@ export function supplierSlug(supplier: string): string {
   return word ?? FALLBACK_SLUG;
 }
 
+function yearOf(issueDate: string): string {
+  return issueDate.slice(0, YEAR_LENGTH);
+}
+
 function safeNumber(number: string): string {
   return number.replace(/[^A-Za-z0-9-]+/g, '-');
 }
 
 /** The folder a new bill gets: bills/<issue year>/<supplier slug>-<number>; an edited bill keeps the one it has. */
 export function billDir(supplier: string, number: string, issueDate: string): string {
-  return `${BILLS_DIR}/${issueDate.slice(0, YEAR_LENGTH)}/${supplierSlug(supplier)}-${safeNumber(number)}`;
+  return `${BILLS_DIR}/${yearOf(issueDate)}/${supplierSlug(supplier)}-${safeNumber(number)}`;
 }
 
 /** The folder a bill's details make now; its real folder is bill.dir. */
@@ -95,12 +99,13 @@ function alreadyFiled(number: string): InvoiceError {
   return new InvoiceError([{ path: 'number', message: `bill ${number} from this supplier is already filed` }]);
 }
 
-/** Whether two bills have the same supplier slug and number, whatever their letter case. */
+/** Whether two bills have the same supplier slug, issue year and number, whatever the letter case. */
 export function isSameNumber(a: BillInput, b: BillInput): boolean {
-  return supplierSlug(a.supplier) === supplierSlug(b.supplier) && a.number.trim().toLowerCase() === b.number.trim().toLowerCase();
+  const isSameSeries = supplierSlug(a.supplier) === supplierSlug(b.supplier) && yearOf(a.issueDate) === yearOf(b.issueDate);
+  return isSameSeries && a.number.trim().toLowerCase() === b.number.trim().toLowerCase();
 }
 
-/** Refuses a supplier and number that one of the bills already has. */
+/** Refuses a supplier, issue year and number that one of the bills already has. */
 export function checkNumberFree(input: BillInput, bills: Bill[]): void {
   if (bills.some((bill) => isSameNumber(bill, input))) {
     throw alreadyFiled(input.number);

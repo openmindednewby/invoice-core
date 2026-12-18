@@ -91,10 +91,10 @@ describe('updateBill', () => {
     expect(bill.issueDate).toBe(PAID_ON);
   });
 
-  it('AC-05 with the number of another bill of the supplier filed under another folder name, refuses and names the number', async () => {
+  it('AC-05 with the number another bill of the supplier has in the same issue year, filed under another folder name, refuses and names the number', async () => {
     const storage = await paidBill();
     const before = await storage.readText(JSON_PATH);
-    await storage.writeNew('bills/2025/wrong-1/bill.json', JSON.stringify({ supplier: 'EXAMPLE other words', number: '444' }));
+    await storage.writeNew('bills/2025/wrong-1/bill.json', JSON.stringify({ supplier: 'EXAMPLE other words', number: '444', issueDate: '2026-01-05' }));
 
     const saving = updateBill(storage, DIR, billInput({ number: '444' }));
 
@@ -103,8 +103,9 @@ describe('updateBill', () => {
   });
 
   it.each([
-    ['only the folder name of another bill has', 'bills/2026/example-444', { supplier: 'Example Supplier', number: '445' }],
-    ['another supplier has', 'bills/2026/sample-444', { supplier: 'Sample Supplier', number: '444' }],
+    ['only the folder name of another bill has', 'bills/2026/example-444', { supplier: 'Example Supplier', number: '445', issueDate: '2026-01-05' }],
+    ['another supplier has', 'bills/2026/sample-444', { supplier: 'Sample Supplier', number: '444', issueDate: '2026-01-05' }],
+    ['the supplier used in another year', 'bills/2025/example-444', { supplier: 'Example Supplier', number: '444', issueDate: '2025-01-05' }],
   ])('AC-05 with a number %s, saves', async (_case, otherDir, other) => {
     const storage = await paidBill();
     await storage.writeNew(`${otherDir}/bill.json`, JSON.stringify(other));
@@ -114,9 +115,22 @@ describe('updateBill', () => {
     expect(bill.number).toBe('444');
   });
 
-  it('AC-05 with an older bill that already shares its number, still corrects another field', async () => {
+  it('AC-05 with the issue date moved into a year where the supplier has that number, refuses and writes nothing', async () => {
+    const number = '26300';
+    const storage = createMemoryStorage();
+    await addBill(storage, PDF_BYTES, billInput({ number, issueDate: '2026-11-10' }));
+    await addBill(storage, PDF_BYTES, billInput({ number, issueDate: '2025-11-10' }));
+    const before = await storage.readText(JSON_PATH);
+
+    const saving = updateBill(storage, DIR, billInput({ number, issueDate: '2025-12-30' }));
+
+    await expect(saving).rejects.toMatchObject({ errors: [{ path: 'number', message: `bill ${number} from this supplier is already filed` }] });
+    expect(await storage.readText(JSON_PATH)).toBe(before);
+  });
+
+  it('AC-05 with another bill of the same year that already shares its number, still corrects another field', async () => {
     const storage = await paidBill();
-    await storage.writeNew('bills/2025/example-26300/bill.json', JSON.stringify({ supplier: 'Example Supplier', number: '26300' }));
+    await storage.writeNew('bills/2025/example-26300/bill.json', JSON.stringify({ supplier: 'Example Supplier', number: '26300', issueDate: '2026-01-05' }));
 
     const bill = await updateBill(storage, DIR, billInput({ supplierVat: '10000009X' }));
 
