@@ -9,7 +9,7 @@ import type { CostRecords } from './existingCosts';
 import { LinkedBy } from './LinkedBy';
 import { EURO, needAccountCurrency, readBankLines, recordKey } from './openLines';
 import type { OpenLine } from './openLines';
-import type { EnteredCosts, InboxList, InboxReceipt, LinkChoice, MatchProblem, MatchResult } from './receipt';
+import type { EnteredCosts, ExpectedLink, InboxList, InboxReceipt, LinkChoice, MatchProblem, MatchResult, ReceiptLink } from './receipt';
 import { settle, startLink, startUndo } from './receiptLink';
 import { ReceiptState } from './ReceiptState';
 import { idOfDir, INBOX_LOCK, listInbox, readInboxReceipt, requireState } from './receiptStore';
@@ -169,8 +169,17 @@ export function linkReceipt(storage: InvoiceStorage, id: string, target: LineRef
   });
 }
 
-/** Puts a linked receipt back in waiting and removes what the link made; refuses when its expense changed. */
-export function undoReceiptLink(storage: InvoiceStorage, id: string): Promise<InboxReceipt> {
+function requireExpected(link: ReceiptLink | null, expected: ExpectedLink | undefined): void {
+  if (expected === undefined) {
+    return;
+  }
+  if (link?.account !== expected.account || link.key !== expected.key || link.by !== expected.by) {
+    throw new InvoiceError([{ path: 'link', message: 'is now linked another way; look at it again before undoing' }]);
+  }
+}
+
+/** Puts a linked receipt back in waiting; refuses when its expense changed or the link is not the expected one. */
+export function undoReceiptLink(storage: InvoiceStorage, id: string, expected?: ExpectedLink): Promise<InboxReceipt> {
   return storage.withLock(INBOX_LOCK, async () => {
     const stored = await readInboxReceipt(storage, id);
     const receipt = await settle(storage, stored);
@@ -178,6 +187,7 @@ export function undoReceiptLink(storage: InvoiceStorage, id: string): Promise<In
       return receipt;
     }
     requireState(receipt, ReceiptState.Linked);
+    requireExpected(receipt.link, expected);
     return receipt.link === null ? receipt : startUndo(storage, receipt, receipt.link);
   });
 }

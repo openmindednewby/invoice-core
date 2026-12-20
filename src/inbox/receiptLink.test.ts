@@ -38,6 +38,38 @@ describe('undoReceiptLink', () => {
       .toEqual({ state: ReceiptState.Waiting, link: null, proof: null, paths: [] });
   });
 
+  it('AC-55 with the link the caller saw, undoes it', async () => {
+    const storage = await storageWith([L1]);
+    const id = await added(storage);
+
+    const undone = await undoReceiptLink(storage, id, { account: MAIN_ACCOUNT, key: L1.key, by: LinkedBy.App });
+
+    expect(undone.state).toBe(ReceiptState.Waiting);
+  });
+
+  it('AC-55 with a link the owner moved to another line since the caller saw it, refuses and keeps the new link', async () => {
+    const storage = await storageWith([L1, L2]);
+    const id = await added(storage);
+    await linkReceipt(storage, id, { account: MAIN_ACCOUNT, key: L2.key });
+    const before = await filesOf(storage);
+
+    const refused = undoReceiptLink(storage, id, { account: MAIN_ACCOUNT, key: L1.key, by: LinkedBy.Owner });
+
+    await expect(refused).rejects.toThrow('is now linked another way');
+    expect(await filesOf(storage)).toEqual(before);
+  });
+
+  it('AC-55 with the same line linked again by the owner, refuses and keeps that link', async () => {
+    const storage = await storageWith([L1]);
+    const id = await added(storage);
+    await undoReceiptLink(storage, id);
+    await linkReceipt(storage, id, { account: MAIN_ACCOUNT, key: L1.key });
+
+    const refused = undoReceiptLink(storage, id, { account: MAIN_ACCOUNT, key: L1.key, by: LinkedBy.App });
+
+    await expect(refused).rejects.toThrow('is now linked another way');
+  });
+
   it('AC-16 with an undone pair, never links it by itself again but suggests it', async () => {
     const storage = await storageWith([L1]);
     await undoReceiptLink(storage, await added(storage));

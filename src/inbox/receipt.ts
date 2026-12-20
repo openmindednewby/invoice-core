@@ -54,6 +54,8 @@ export interface ReceiptLink extends LineRef {
   bankOnly?: boolean;
 }
 
+export type ExpectedLink = Pick<ReceiptLink, 'account' | 'key' | 'by'>;
+
 export interface LinkChoice {
   record: RecordRef | null;
 }
