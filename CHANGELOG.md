@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `undoReceiptLink(storage, id, expected?)` takes the link the screen showed (`account`, `key`, `by`) and refuses when the receipt is linked another way by now (INV-YEARPACK-1 "Year pack for the accountant").
 - `isOsFile(name)` is exported, so an app reading a folder itself can skip `desktop.ini`, `Thumbs.db` and `.DS_Store` (INV-YEARPACK-1 "Year pack for the accountant").
 - Edit a saved bill (INV-BILL-EDIT-1 "Edit the details of a saved bill"):
   - `updateBill(storage, dir, input)` corrects the details in `bill.json` with the checks of `addBill`, and refuses an issue date after the paid date of a paid bill. The folder, PDF, proofs, paid state and unknown fields stay. Each edit is added to `edits` in `bill.json` as `{ at, fields, before }`, in the field names and euro amounts of the file; no change writes nothing.

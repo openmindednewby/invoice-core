@@ -145,7 +145,7 @@ export type { InboxOptions } from './inbox/inbox';
 export { LinkedBy } from './inbox/LinkedBy';
 export { enteredCosts, linkReceipt, matchReceipts, undoReceiptLink } from './inbox/matching';
 export type {
-  AddedFiles, AddedReceipt, EnteredCost, EnteredCosts, ExistingCost, InboxList, InboxReceipt, IncomingFile, LineSuggestion, LinkChoice, MatchProblem, MatchResult, NewExpense, ReceiptLink, ReceiptMail, ReceiptSource,
+  AddedFiles, AddedReceipt, EnteredCost, EnteredCosts, ExistingCost, ExpectedLink, InboxList, InboxReceipt, IncomingFile, LineSuggestion, LinkChoice, MatchProblem, MatchResult, NewExpense, ReceiptLink, ReceiptMail, ReceiptSource,
   ReceiptSuggestions, ReceiptValues, RecordRef,
 } from './inbox/receipt';
 export { ReceiptRoute } from './inbox/ReceiptRoute';
