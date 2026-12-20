@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `isOsFile(name)` is exported, so an app reading a folder itself can skip `desktop.ini`, `Thumbs.db` and `.DS_Store` (INV-YEARPACK-1 "Year pack for the accountant").
 - Edit a saved bill (INV-BILL-EDIT-1 "Edit the details of a saved bill"):
   - `updateBill(storage, dir, input)` corrects the details in `bill.json` with the checks of `addBill`, and refuses an issue date after the paid date of a paid bill. The folder, PDF, proofs, paid state and unknown fields stay. Each edit is added to `edits` in `bill.json` as `{ at, fields, before }`, in the field names and euro amounts of the file; no change writes nothing.
   - `addBill` and `updateBill` refuse a number another bill of the same supplier has, with an issue date in the same year, read from every `bill.json`; a supplier may start its numbers again each year. An edit that leaves supplier, number and issue year alone is not refused for a bill that already shares them. `addBill` files under `<folder>-2`, `-3` ... when the folder name is taken by a bill with another number.
