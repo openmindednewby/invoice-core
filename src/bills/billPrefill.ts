@@ -11,11 +11,12 @@ export interface BillPrefill {
   payTo: Partial<PayTo>;
 }
 
-export const AMOUNT = String.raw`€?\s*(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2}|\d+\.\d{2})`;
+export const AMOUNT = String.raw`(?:€|\b[A-Z]{3}\b)?\s*(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2}|\d+\.\d{2})`;
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const NUMBER = /I?nvoice\s+no\.?\s*(?::\s*)?([a-z0-9][a-z0-9/-]*)/i;
 const DATE_WORDS = /Date:?\s*(\d{1,2})\s+([a-z]+)\s+(\d{4})/i;
 const DATE_MONTH_FIRST = /Date(?: paid| of issue)?:? ?([a-z]+) (\d{1,2}),? (\d{4})/i;
+const DATE_ISO = /Date:?\s*(\d{4})-(\d{2})-(\d{2})\b/i;
 const DATE_DIGITS = /Date:?\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})/i;
 const SUPPLIER_VAT = /V\.?A\.?T\.?\s*Reg(?:istration)?\.?\s*No\.?:?\s*([A-Z0-9]+)/i;
 const IBAN = /IBAN:?\s*([A-Z]{2}\d{2}(?: ?[A-Z0-9]{4})+(?: ?[A-Z0-9]{1,3})?)\b/;
@@ -57,6 +58,10 @@ function issueDateOf(text: string): string | undefined {
   const monthFirst = monthFirstDateOf(text);
   if (monthFirst !== undefined) {
     return monthFirst;
+  }
+  const iso = DATE_ISO.exec(text);
+  if (iso !== null) {
+    return isoDate(iso[3] ?? '', Number(iso[2]), iso[1] ?? '');
   }
   const digits = DATE_DIGITS.exec(text);
   return digits === null ? undefined : isoDate(digits[1] ?? '', Number(digits[2]), digits[3] ?? '');
