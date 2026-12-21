@@ -74,4 +74,28 @@ describe('prefillBillFromText', () => {
 
     expect(payTo.bank).toBe(expected);
   });
+
+  it('with "Date paid December 15, 2026", reads the month-first date', () => {
+    const text = 'Receipt from Example Labs Date paid December 15, 2026 Total 21.42';
+
+    const { issueDate } = prefillBillFromText(text);
+
+    expect(issueDate).toBe('2026-12-15');
+  });
+
+  it('with "Date of issue November 13, 2026", reads the month-first date', () => {
+    const text = 'Invoice number ABC-0001 Date of issue November 13, 2026 Date due November 13, 2026';
+
+    const { issueDate } = prefillBillFromText(text);
+
+    expect(issueDate).toBe('2026-11-13');
+  });
+
+  it('with a word after "Date paid" that is no month, leaves the date out', () => {
+    const text = 'Date paid Smarch 15, 2026';
+
+    const { issueDate } = prefillBillFromText(text);
+
+    expect(issueDate).toBeUndefined();
+  });
 });

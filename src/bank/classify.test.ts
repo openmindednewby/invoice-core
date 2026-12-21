@@ -85,6 +85,24 @@ describe('classifyLine', () => {
   });
 });
 
+describe('mappingFor', () => {
+  it('with an internet debit that has no own text, saves no mapping text', () => {
+    const bare = { ...line(2), description: '1Bank - Transfer-Internet-Debit' };
+
+    const rule = mappingFor(bare, LineKind.OwnerPersonal, null);
+
+    expect(rule.contains).toBe('');
+  });
+
+  it('with an internet debit that has its own text, maps that text', () => {
+    const named = { ...line(2), description: '1Bank - Transfer-Internet-Debit Example Hosting' };
+
+    const rule = mappingFor(named, LineKind.Expense, 'software');
+
+    expect(rule).toEqual({ contains: 'EXAMPLE HOSTING', kind: LineKind.Expense, category: 'software' });
+  });
+});
+
 describe('payeeOf', () => {
   it('with each description pattern, gives the payee', () => {
     const lines = [line(3), line(1), line(2)];

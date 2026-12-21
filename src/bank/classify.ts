@@ -7,7 +7,7 @@ import { readLedger, saveLedger, updateLedgerLine } from './ledgerStore';
 import type { LineKind } from './LineKind';
 import { PAYEE_RULES_LOCK, readPayeeRules, savePayeeRules, withRule } from './payeeRules';
 import type { PayeeRule } from './payeeRules';
-import { hasPhrase, payeeKey, payeeOf } from './payeeText';
+import { hasPhrase, isBareInternetDebit, payeeKey, payeeOf } from './payeeText';
 
 export { payeeOf } from './payeeText';
 
@@ -32,9 +32,9 @@ export function classifyLine(line: BankLine, context: ClassifyContext): LineClas
   return byMapping(line, context.rules) ?? byCardCode(line) ?? byBankType(line, context.directors) ?? byWord(line) ?? unsorted(line);
 }
 
-/** The mapping that sorts every line of this line's payee the way the owner chose. */
+/** The mapping that sorts every line of this line's payee the way the owner chose; empty text when nothing names the payee. */
 export function mappingFor(line: BankLine, kind: LineKind, category: string | null): PayeeRule {
-  return { contains: payeeKey(payeeOf(line)), kind, category };
+  return { contains: isBareInternetDebit(line.description) ? '' : payeeKey(payeeOf(line)), kind, category };
 }
 
 /** Sets a line's kind and category by hand, so no rule re-sorts it, and maps its payee for later lines. */

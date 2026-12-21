@@ -56,8 +56,19 @@ function linesThatFit(receipt: InboxReceipt, lines: OpenLine[]): OpenLine[] {
   return lines.filter((line) => fits(receipt, line));
 }
 
+function isSamePayment(receipt: InboxReceipt, other: InboxReceipt): boolean {
+  const mailId = receipt.source.mail?.messageId;
+  return mailId !== undefined && other.source.mail?.messageId === mailId
+    && other.values.amountCents === receipt.values.amountCents && other.values.supplier === receipt.values.supplier;
+}
+
 function hasRival(receipt: InboxReceipt, line: OpenLine, waiting: InboxReceipt[]): boolean {
-  return waiting.some((other) => other.id !== receipt.id && fits(other, line));
+  return waiting.some((other) => other.id !== receipt.id && !isSamePayment(receipt, other) && fits(other, line));
+}
+
+function hasEarlierTwin(receipt: InboxReceipt, line: OpenLine, waiting: InboxReceipt[]): boolean {
+  const before = waiting.slice(0, waiting.findIndex(({ id }) => id === receipt.id));
+  return before.some((other) => isSamePayment(receipt, other) && fits(other, line));
 }
 
 function namesShop({ values }: InboxReceipt, { line }: OpenLine): boolean {
@@ -75,7 +86,7 @@ function namesAnotherBill({ line }: OpenLine, [cost]: ExistingCost[]): boolean {
 function likelyMatches(input: MatchInput): SureMatch[] {
   return input.waiting.flatMap((receipt) => {
     const [line, second] = linesThatFit(receipt, input.lines);
-    if (line === undefined || second !== undefined || wasUndone(receipt, line) || hasRival(receipt, line, input.waiting)) {
+    if (line === undefined || second !== undefined || wasUndone(receipt, line) || hasRival(receipt, line, input.waiting) || hasEarlierTwin(receipt, line, input.waiting)) {
       return [];
     }
     const existing = costsOf(receipt, input);

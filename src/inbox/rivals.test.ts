@@ -92,3 +92,23 @@ describe('two calls at once', () => {
     expect((await listInbox(storage)).receipts.length).toBe(1);
   });
 });
+
+describe('matchReceipts with an invoice and its receipt in one mail', () => {
+  it('with both parts fitting one line, counts them as one document and links the line by itself', async () => {
+    const storage = await storageWith([L1]);
+    const files = [incoming('invoice.pdf', {}, mailOf('m1', '1')), incoming('receipt.pdf', {}, mailOf('m1', '2'))];
+
+    const { matching } = await addInboxFiles(storage, files, NOW);
+
+    expect(matching.linked.map(({ link }) => link?.key)).toEqual(['L1']);
+  });
+
+  it('with two mails fitting one line, links neither and names several receipts', async () => {
+    const storage = await storageWith([L1]);
+    const files = [incoming('a.pdf', {}, mailOf('m1', '1')), incoming('b.pdf', {}, mailOf('m2', '1'))];
+
+    const { matching } = await addInboxFiles(storage, files, NOW);
+
+    expect(shown(matching)).toEqual({ linked: [], lines: [[`L1 ${SuggestionReason.SeveralReceipts}`], [`L1 ${SuggestionReason.SeveralReceipts}`]] });
+  });
+});

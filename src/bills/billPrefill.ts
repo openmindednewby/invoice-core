@@ -15,6 +15,7 @@ export const AMOUNT = String.raw`€?\s*(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2}|\d+
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const NUMBER = /I?nvoice\s+no\.?\s*(?::\s*)?([a-z0-9][a-z0-9/-]*)/i;
 const DATE_WORDS = /Date:?\s*(\d{1,2})\s+([a-z]+)\s+(\d{4})/i;
+const DATE_MONTH_FIRST = /Date(?: paid| of issue)?:? ?([a-z]+) (\d{1,2}),? (\d{4})/i;
 const DATE_DIGITS = /Date:?\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})/i;
 const SUPPLIER_VAT = /V\.?A\.?T\.?\s*Reg(?:istration)?\.?\s*No\.?:?\s*([A-Z0-9]+)/i;
 const IBAN = /IBAN:?\s*([A-Z]{2}\d{2}(?: ?[A-Z0-9]{4})+(?: ?[A-Z0-9]{1,3})?)\b/;
@@ -39,10 +40,23 @@ function isoDate(day: string, month: number, year: string): string | undefined {
   return month >= 1 && month <= MONTHS.length ? `${year}-${String(month).padStart(TWO_DIGITS, '0')}-${day.padStart(TWO_DIGITS, '0')}` : undefined;
 }
 
+function monthOf(name: string | undefined): number {
+  return MONTHS.indexOf((name ?? '').toLowerCase()) + 1;
+}
+
+function monthFirstDateOf(text: string): string | undefined {
+  const found = DATE_MONTH_FIRST.exec(text);
+  return found === null ? undefined : isoDate(found[2] ?? '', monthOf(found[1]), found[3] ?? '');
+}
+
 function issueDateOf(text: string): string | undefined {
   const words = DATE_WORDS.exec(text);
   if (words !== null) {
-    return isoDate(words[1] ?? '', MONTHS.indexOf((words[2] ?? '').toLowerCase()) + 1, words[3] ?? '');
+    return isoDate(words[1] ?? '', monthOf(words[2]), words[3] ?? '');
+  }
+  const monthFirst = monthFirstDateOf(text);
+  if (monthFirst !== undefined) {
+    return monthFirst;
   }
   const digits = DATE_DIGITS.exec(text);
   return digits === null ? undefined : isoDate(digits[1] ?? '', Number(digits[2]), digits[3] ?? '');

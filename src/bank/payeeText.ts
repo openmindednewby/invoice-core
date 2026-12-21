@@ -37,6 +37,11 @@ export function internetDebitText(description: string): string | null {
   return text === '' ? null : text;
 }
 
+/** Whether a line is an internet debit with no free text of its own, so nothing names its payee. */
+export function isBareInternetDebit(description: string): boolean {
+  return description.toUpperCase().includes(INTERNET_DEBIT_MARKER.trim()) && internetDebitText(description) === null;
+}
+
 function between(description: string, marker: string): string | null {
   const at = description.toUpperCase().indexOf(marker);
   const end = at < 0 ? -1 : description.indexOf(SENDER_END, at);
