@@ -5,6 +5,7 @@ export interface FieldError { path: string; message: string; }
 export interface Company {
   name: string; addressLines: string[]; regNo: string; vatNumber: string;
   bank: string; iban: string; bic: string; logo?: string; template?: string; layout?: string; website?: string;
+  cardLast4s?: string[];
 }
 
 export interface Client {

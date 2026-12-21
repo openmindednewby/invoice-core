@@ -11,4 +11,6 @@ export const enum SuggestionReason {
   AmountNotRead = 'amount-not-read',
   AmountDiffers = 'amount-differs',
   Undone = 'undone',
+  BilledToSomeoneElse = 'billed-to-someone-else',
+  PaidWithAnotherCard = 'paid-with-another-card',
 }

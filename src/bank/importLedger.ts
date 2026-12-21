@@ -8,6 +8,7 @@ import { bankLock, safeSegment, STATEMENTS_DIR } from './bankPaths';
 import { classifyLine } from './classify';
 import { readLedger, saveLedger } from './ledgerStore';
 import { readPayeeRules } from './payeeRules';
+import { linkPaidIncome } from './incomeMatch';
 import { linkPaidBills } from './proof';
 import { readStatementImports, saveStatementImports } from './statementImports';
 
@@ -145,7 +146,7 @@ async function addStatement(storage: InvoiceStorage, statement: BocStatement, op
     const isKnown = imports.some(({ file }) => file === statementFile) || existing.some((line) => line.statementFile === statementFile);
     const fresh = freshLines(account, existing, statement.lines)
       .map(({ key, line }): LedgerLine => ({ ...line, ...classifyLine(line, context), key, account, proof: null, statementFile }));
-    const added = await linkPaidBills(storage, fresh);
+    const added = await linkPaidIncome(storage, await linkPaidBills(storage, fresh), statement.currency);
     await saveLedger(storage, account, [...existing, ...added].sort((a, b) => b.date.localeCompare(a.date)));
     if (isNew && !isKnown) {
       await saveStatementImports(storage, account, [...imports, { file: statementFile, importedOn }]);

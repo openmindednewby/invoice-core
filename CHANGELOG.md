@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.34.0
+
+- Receipts carry `billedTo` and `cardLast4`; one billed to someone else, or paid by a card that is not a company card (`cardLast4s` in company.json, or digits in the bank text), is not a fit: reasons `billed-to-someone-else` and `paid-with-another-card`.
+- New receipt state `set-aside` with `setAsideReceipt` and `moveBackReceipt`; a set-aside receipt is never offered for a bank line.
+- `linkPaidIncome` links an income line to the one unpaid issued invoice of that amount issued 0 to 90 days before and marks it paid; `incomeCandidates` lists the candidates; statement import runs it.
+- `cardDigitsOf` and `isCompanyName` exported.
+
 ## Unreleased
 
 - `undoReceiptLink(storage, id, expected?)` takes the link the screen showed (`account`, `key`, `by`) and refuses when the receipt is linked another way by now (INV-YEARPACK-1 "Year pack for the accountant").

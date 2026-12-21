@@ -4,6 +4,7 @@ import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
 import type { FieldError } from '../types';
 import { attempt } from './attempt';
+import { readCompanyFacts } from './companyFit';
 import { existingCosts, readCostRecords, safeChoice } from './existingCosts';
 import type { CostRecords } from './existingCosts';
 import { LinkedBy } from './LinkedBy';
@@ -68,10 +69,11 @@ async function linkSure(storage: InvoiceStorage, input: MatchInput): Promise<Out
   return outcome;
 }
 
-function afterLinks({ waiting, lines, records, broken }: MatchInput, linked: InboxReceipt[]): MatchInput {
+function afterLinks({ waiting, lines, records, broken, company }: MatchInput, linked: InboxReceipt[]): MatchInput {
   const used = new Set(linked.flatMap(({ link }) => (link === null || link.record === null ? [] : [recordKey(link.record)])));
   return {
     broken,
+    company,
     waiting: waiting.filter(({ id }) => !linked.some((receipt) => receipt.id === id)),
     lines: lines.filter(({ line }) => !linked.some(({ link }) => link?.account === line.account && link.key === line.key)),
     records: records.map((record) => (used.has(recordKey(record.cost)) ? { ...record, cost: { ...record.cost, linked: true } } : record)),
@@ -92,7 +94,7 @@ export async function runMatching(storage: InvoiceStorage): Promise<MatchResult>
   if (value === null) {
     return { linked: finished, suggestions: [], problems: [...settled.problems, ...problemOf(null, errors)] };
   }
-  const input: MatchInput = { waiting, lines: value.open, records: value.records, broken: value.broken };
+  const input: MatchInput = { waiting, lines: value.open, records: value.records, broken: value.broken, company: await readCompanyFacts(storage) };
   const sure = value.broken.length === 0 ? await linkSure(storage, input) : { receipts: [], problems: problemOf(null, unreadable(value.broken)) };
   return { linked: [...finished, ...sure.receipts], suggestions: suggestLines(afterLinks(input, sure.receipts)), problems: [...settled.problems, ...sure.problems] };
 }

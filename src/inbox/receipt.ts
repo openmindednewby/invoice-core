@@ -18,6 +18,8 @@ export interface ReceiptValues {
   supplierVat: string | null;
   vatCents: number | null;
   category: string | null;
+  billedTo?: string | null;
+  cardLast4?: string | null;
 }
 
 export interface ReceiptMail {

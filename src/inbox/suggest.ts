@@ -1,5 +1,7 @@
 import { hasPhrase, words } from '../bank/payeeText';
 import { ProofKind } from '../bank/ProofKind';
+import { companyDoubt } from './companyFit';
+import type { CompanyFacts } from './companyFit';
 import { existingCosts, safeChoice } from './existingCosts';
 import type { CostRecord } from './existingCosts';
 import { areNear, daysBetween } from './nearDates';
@@ -13,6 +15,7 @@ const MOST_SUGGESTIONS = 5;
 const BEST_FIRST: SuggestionReason[] = [
   SuggestionReason.Fits, SuggestionReason.RecordUnreadable, SuggestionReason.AlreadyEntered, SuggestionReason.SeveralLines, SuggestionReason.SeveralReceipts, SuggestionReason.NamesBill,
   SuggestionReason.CurrencyUnsure, SuggestionReason.DateNotRead, SuggestionReason.DateFar, SuggestionReason.AmountNotRead, SuggestionReason.AmountDiffers, SuggestionReason.Undone,
+  SuggestionReason.BilledToSomeoneElse, SuggestionReason.PaidWithAnotherCard,
 ];
 
 export interface MatchInput {
@@ -20,6 +23,7 @@ export interface MatchInput {
   lines: OpenLine[];
   records: CostRecord[];
   broken: string[];
+  company: CompanyFacts;
 }
 
 export interface SureMatch {
@@ -48,12 +52,12 @@ function wasUndone({ undoneLines }: InboxReceipt, { line }: OpenLine): boolean {
   return undoneLines.some(({ account, key }) => account === line.account && key === line.key);
 }
 
-function fits(receipt: InboxReceipt, line: OpenLine): boolean {
-  return isSameAmount(receipt, line) && isNear(receipt, line) && isKnownCurrency(receipt, line);
+function fits(receipt: InboxReceipt, line: OpenLine, company: CompanyFacts): boolean {
+  return isSameAmount(receipt, line) && isNear(receipt, line) && isKnownCurrency(receipt, line) && companyDoubt(receipt, line, company) === null;
 }
 
-function linesThatFit(receipt: InboxReceipt, lines: OpenLine[]): OpenLine[] {
-  return lines.filter((line) => fits(receipt, line));
+function linesThatFit(receipt: InboxReceipt, lines: OpenLine[], company: CompanyFacts): OpenLine[] {
+  return lines.filter((line) => fits(receipt, line, company));
 }
 
 function isSamePayment(receipt: InboxReceipt, other: InboxReceipt): boolean {
@@ -62,21 +66,21 @@ function isSamePayment(receipt: InboxReceipt, other: InboxReceipt): boolean {
     && other.values.amountCents === receipt.values.amountCents && other.values.supplier === receipt.values.supplier;
 }
 
-function hasRival(receipt: InboxReceipt, line: OpenLine, waiting: InboxReceipt[]): boolean {
-  return waiting.some((other) => other.id !== receipt.id && !isSamePayment(receipt, other) && fits(other, line));
+function hasRival(receipt: InboxReceipt, line: OpenLine, { waiting, company }: MatchInput): boolean {
+  return waiting.some((other) => other.id !== receipt.id && !isSamePayment(receipt, other) && fits(other, line, company));
 }
 
-function hasEarlierTwin(receipt: InboxReceipt, line: OpenLine, waiting: InboxReceipt[]): boolean {
+function hasEarlierTwin(receipt: InboxReceipt, line: OpenLine, { waiting, company }: MatchInput): boolean {
   const before = waiting.slice(0, waiting.findIndex(({ id }) => id === receipt.id));
-  return before.some((other) => isSamePayment(receipt, other) && fits(other, line));
+  return before.some((other) => isSamePayment(receipt, other) && fits(other, line, company));
 }
 
 function namesShop({ values }: InboxReceipt, { line }: OpenLine): boolean {
   return hasPhrase(line.description, words(values.supplier ?? '')[0] ?? '');
 }
 
-function costsOf(receipt: InboxReceipt, { lines, records }: MatchInput): ExistingCost[] {
-  return existingCosts(receipt, linesThatFit(receipt, lines), records);
+function costsOf(receipt: InboxReceipt, { lines, records, company }: MatchInput): ExistingCost[] {
+  return existingCosts(receipt, linesThatFit(receipt, lines, company), records);
 }
 
 function namesAnotherBill({ line }: OpenLine, [cost]: ExistingCost[]): boolean {
@@ -85,8 +89,8 @@ function namesAnotherBill({ line }: OpenLine, [cost]: ExistingCost[]): boolean {
 
 function likelyMatches(input: MatchInput): SureMatch[] {
   return input.waiting.flatMap((receipt) => {
-    const [line, second] = linesThatFit(receipt, input.lines);
-    if (line === undefined || second !== undefined || wasUndone(receipt, line) || hasRival(receipt, line, input.waiting) || hasEarlierTwin(receipt, line, input.waiting)) {
+    const [line, second] = linesThatFit(receipt, input.lines, input.company);
+    if (line === undefined || second !== undefined || wasUndone(receipt, line) || hasRival(receipt, line, input) || hasEarlierTwin(receipt, line, input)) {
       return [];
     }
     const existing = costsOf(receipt, input);
@@ -117,27 +121,27 @@ function doubtOfSameAmount(receipt: InboxReceipt, line: OpenLine): SuggestionRea
   return wasUndone(receipt, line) ? SuggestionReason.Undone : null;
 }
 
-function doubtOf(receipt: InboxReceipt, line: OpenLine): SuggestionReason | null {
+function doubtOf(receipt: InboxReceipt, line: OpenLine, company: CompanyFacts): SuggestionReason | null {
   if (receipt.values.amountCents === null) {
     return SuggestionReason.AmountNotRead;
   }
-  return isSameAmount(receipt, line) ? doubtOfSameAmount(receipt, line) : SuggestionReason.AmountDiffers;
+  return isSameAmount(receipt, line) ? doubtOfSameAmount(receipt, line) ?? companyDoubt(receipt, line, company) : SuggestionReason.AmountDiffers;
 }
 
-function reasonOfFit(receipt: InboxReceipt, line: OpenLine, { waiting, lines, broken }: MatchInput, existing: ExistingCost[]): SuggestionReason {
+function reasonOfFit(receipt: InboxReceipt, line: OpenLine, input: MatchInput, existing: ExistingCost[]): SuggestionReason {
   if (safeChoice(existing, line) === null) {
     return SuggestionReason.AlreadyEntered;
   }
-  if (linesThatFit(receipt, lines).length > 1) {
+  if (linesThatFit(receipt, input.lines, input.company).length > 1) {
     return SuggestionReason.SeveralLines;
   }
-  if (hasRival(receipt, line, waiting)) {
+  if (hasRival(receipt, line, input)) {
     return SuggestionReason.SeveralReceipts;
   }
   if (namesAnotherBill(line, existing)) {
     return SuggestionReason.NamesBill;
   }
-  return broken.length > 0 ? SuggestionReason.RecordUnreadable : SuggestionReason.Fits;
+  return input.broken.length > 0 ? SuggestionReason.RecordUnreadable : SuggestionReason.Fits;
 }
 
 function worthShowing(receipt: InboxReceipt, lines: OpenLine[]): OpenLine[] {
@@ -162,7 +166,7 @@ export function suggestLines(input: MatchInput): ReceiptSuggestions[] {
   return input.waiting.map((receipt) => {
     const existing = costsOf(receipt, input);
     const ranked = worthShowing(receipt, input.lines).map((line): RankedLine => {
-      const reason = doubtOf(receipt, line) ?? (sharing.has(receipt.id) ? SuggestionReason.AlreadyEntered : reasonOfFit(receipt, line, input, existing));
+      const reason = doubtOf(receipt, line, input.company) ?? (sharing.has(receipt.id) ? SuggestionReason.AlreadyEntered : reasonOfFit(receipt, line, input, existing));
       const order = [BEST_FIRST.indexOf(reason), centsApart(receipt, line), namesShop(receipt, line) ? 0 : 1, daysBetween(receipt.values.date, line.purchasedOn)];
       return { line: line.line, reason, order };
     });

@@ -6,4 +6,5 @@ export const enum ReceiptState {
   Removed = 'removed',
   ToDownload = 'to-download',
   Closed = 'closed',
+  SetAside = 'set-aside',
 }

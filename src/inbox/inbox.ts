@@ -107,6 +107,16 @@ export async function saveReceiptValues(storage: InvoiceStorage, id: string, val
   return change(storage, id, ReceiptState.Waiting, { values: checkedValues(values) });
 }
 
+/** Puts a waiting receipt aside as not the company's; it is never offered for a bank line and mail never adds it again. */
+export function setAsideReceipt(storage: InvoiceStorage, id: string): Promise<InboxReceipt> {
+  return change(storage, id, ReceiptState.Waiting, { state: ReceiptState.SetAside });
+}
+
+/** Makes a set-aside receipt waiting again; call matchReceipts after it. */
+export function moveBackReceipt(storage: InvoiceStorage, id: string): Promise<InboxReceipt> {
+  return change(storage, id, ReceiptState.SetAside, { state: ReceiptState.Waiting });
+}
+
 /** Takes a waiting receipt off the list; its file and record stay, so mail never adds it again and adding the file by hand brings it back. */
 export function removeInboxReceipt(storage: InvoiceStorage, id: string): Promise<InboxReceipt> {
   return change(storage, id, ReceiptState.Waiting, { state: ReceiptState.Removed });
