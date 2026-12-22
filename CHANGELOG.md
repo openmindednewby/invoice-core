@@ -8,6 +8,7 @@
 - `PayeeRule.proof` (optional): imports and `applyMapping` give the rule's open lines its proof answer; rules without it behave as before.
 - `setLineKind` takes an optional scope; left out it maps the payee as before.
 - `ProofKind.BankLine`: the proof link of a line whose bank line is its proof.
+- Year pack: a line whose bank line is its proof (one-time answer or payee rule) keeps that proof and is no gap.
 
 ## 0.34.0
 
