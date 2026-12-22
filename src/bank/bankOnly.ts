@@ -14,6 +14,7 @@ import { BANK_DIR } from './bankPaths';
 import { ClassSource } from './ClassSource';
 import { findLine, updateLedgerLine } from './ledgerStore';
 import { LineKind } from './LineKind';
+import { nextNumberedId } from './numberedId';
 import { ProofKind } from './ProofKind';
 import { purchaseDate } from './purchaseDate';
 
@@ -46,8 +47,7 @@ function readBatches(storage: InvoiceStorage): Promise<BankOnlyBatch[]> {
 }
 
 function nextId(batches: BankOnlyBatch[]): string {
-  const numbers = batches.map(({ id }) => Number(id.slice(BATCH_PREFIX.length))).filter(Number.isFinite);
-  return `${BATCH_PREFIX}${String(Math.max(0, ...numbers) + 1)}`;
+  return nextNumberedId(batches.map(({ id }) => id), BATCH_PREFIX);
 }
 
 /** Whether a line is money out that may be a company cost and is linked to no document. */
