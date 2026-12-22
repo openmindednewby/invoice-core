@@ -4,14 +4,18 @@ import { InvoiceError } from '../types';
 import { PAYEE_RULES_JSON } from './bankPaths';
 import type { LineKind } from './LineKind';
 import { normalise, payeeKey } from './payeeText';
+import { RuleProof } from './RuleProof';
 
 export interface PayeeRule {
   contains: string;
   kind: LineKind;
   category: string | null;
+  /** The proof answer the rule gives its lines; left out, the rule sorts the kind only. */
+  proof?: RuleProof;
 }
 
 export const PAYEE_RULES_LOCK = 'bank-payee-rules';
+const PROOFS = new Set<string>([RuleProof.Personal, RuleProof.BankLine]);
 
 function containsOf(raw: Record<string, unknown>): string {
   if (typeof raw.contains === 'string') {
@@ -20,11 +24,15 @@ function containsOf(raw: Record<string, unknown>): string {
   return typeof raw.payee === 'string' ? payeeKey(raw.payee) : '';
 }
 
+function proofOf(raw: Record<string, unknown>): Pick<PayeeRule, 'proof'> {
+  return typeof raw.proof === 'string' && PROOFS.has(raw.proof) ? { proof: raw.proof as RuleProof } : {};
+}
+
 function asRule(value: unknown): PayeeRule | null {
   const raw = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
   const contains = containsOf(raw);
   const valid = contains !== '' && typeof raw.kind === 'string' && (raw.category === null || typeof raw.category === 'string');
-  return valid ? { contains, kind: raw.kind as LineKind, category: raw.category as string | null } : null;
+  return valid ? { contains, kind: raw.kind as LineKind, category: raw.category as string | null, ...proofOf(raw) } : null;
 }
 
 /** The rules with one rule set: it replaces the rule of the earlier text, or of its own text, else it is added. */

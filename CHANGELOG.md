@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.36.0
+
+- `answerLine` answers one bank line by hand with a kind, category and optional proof answer (`RuleProof.Personal`, `RuleProof.BankLine`); scope `AnswerScope.OnlyThisLine` writes no payee rule, `AnswerScope.AllFromPayee` saves the rule with its proof and answers the payee's other open lines; returns the answer id and lines covered.
+- `answerCoverage` counts the lines an all-lines-from-payee answer would cover, before saving.
+- `undoAnswer` takes an answer back (line, rule, covered lines); `lastAnswerOf` finds the latest answer of a line.
+- `PayeeRule.proof` (optional): imports and `applyMapping` give the rule's open lines its proof answer; rules without it behave as before.
+- `setLineKind` takes an optional scope; left out it maps the payee as before.
+- `ProofKind.BankLine`: the proof link of a line whose bank line is its proof.
+- Year pack: a line whose bank line is its proof (one-time answer or payee rule) keeps that proof and is no gap.
+
 ## 0.34.0
 
 - Receipts carry `billedTo` and `cardLast4`; one billed to someone else, or paid by a card that is not a company card (`cardLast4s` in company.json, or digits in the bank text), is not a fit: reasons `billed-to-someone-else` and `paid-with-another-card`.
