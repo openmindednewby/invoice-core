@@ -1,6 +1,7 @@
 import type { InvoiceStorage } from '../storage';
 import { byBankType, byCardCode, byWord, sorted, unsorted } from './autoClass';
 import type { BankLine, LedgerLine, LineClass, LineRef } from './bankLine';
+import { AnswerScope } from './AnswerScope';
 import { bankLock } from './bankPaths';
 import { ClassSource } from './ClassSource';
 import { readLedger, saveLedger, updateLedgerLine } from './ledgerStore';
@@ -37,8 +38,8 @@ export function mappingFor(line: BankLine, kind: LineKind, category: string | nu
   return { contains: isBareInternetDebit(line.description) ? '' : payeeKey(payeeOf(line)), kind, category };
 }
 
-/** Sets a line's kind and category by hand, so no rule re-sorts it, and maps its payee for later lines. */
-export function setLineKind(storage: InvoiceStorage, target: LineRef, kind: LineKind, category: string | null): Promise<LedgerLine> {
+/** Sets a line's kind and category by hand, so no rule re-sorts it; with all lines from the payee, maps its payee for later lines. */
+export function setLineKind(storage: InvoiceStorage, target: LineRef, kind: LineKind, category: string | null, _scope = AnswerScope.AllFromPayee): Promise<LedgerLine> {
   const { account, key } = target;
   return updateLedgerLine(storage, account, key, async (line) => {
     const rule = mappingFor(line, kind, category);

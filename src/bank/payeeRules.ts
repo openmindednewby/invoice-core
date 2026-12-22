@@ -4,11 +4,14 @@ import { InvoiceError } from '../types';
 import { PAYEE_RULES_JSON } from './bankPaths';
 import type { LineKind } from './LineKind';
 import { normalise, payeeKey } from './payeeText';
+import type { RuleProof } from './RuleProof';
 
 export interface PayeeRule {
   contains: string;
   kind: LineKind;
   category: string | null;
+  /** The proof answer the rule gives its lines; left out, the rule sorts the kind only. */
+  proof?: RuleProof;
 }
 
 export const PAYEE_RULES_LOCK = 'bank-payee-rules';
