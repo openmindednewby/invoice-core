@@ -33,7 +33,14 @@ export interface PackData {
   unreadable: string[];
 }
 
+function isBankLineProof({ proof }: LedgerLine): boolean {
+  return proof?.kind === ProofKind.BankLine;
+}
+
 function refsOf(line: LedgerLine): DocumentRef[] {
+  if (isBankLineProof(line)) {
+    return [];
+  }
   if (line.proof !== null && !paysNamedInvoices(line)) {
     return [line.proof];
   }
@@ -57,7 +64,7 @@ function packLine(line: LedgerLine, accountFolder: string, byKey: Map<string, Pa
   const files = filesOf(documents, year);
   const ofOtherYears = documents.filter(({ date }) => yearOf(date) !== year).flatMap((document) => document.files.map(({ from }) => from));
   return {
-    line: { ...line, invoiceNumbers: paysNamedInvoices(line) ? line.invoiceNumbers : [], proof: liveProof(line, refs, notFound, documents, files) }, accountFolder, documents, notFound, files,
+    line: { ...line, invoiceNumbers: paysNamedInvoices(line) ? line.invoiceNumbers : [], proof: isBankLineProof(line) ? line.proof : liveProof(line, refs, notFound, documents, files) }, accountFolder, documents, notFound, files,
     filesToCheck: documents.length === 0 ? (line.proof?.files ?? []) : ofOtherYears,
   };
 }
