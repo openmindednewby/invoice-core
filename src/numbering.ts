@@ -1,3 +1,4 @@
+import { CLIENT_CODE_MESSAGE, isValidClientCode } from './clientCode';
 import { pdfPath, recordPath, toJson } from './folder';
 import { InvoiceKind } from './InvoiceKind';
 import { isStorageExistsError } from './storage';
@@ -25,12 +26,22 @@ async function highestRecorded(storage: InvoiceStorage, year: string, pattern: R
   return 0;
 }
 
-/** Returns the next gap-free number for a year, such as 2030-002 or CN-2030-001. */
-export async function nextNumber(storage: InvoiceStorage, year: string, kind: InvoiceKind = InvoiceKind.Invoice): Promise<string> {
+function prefixOf(kind: InvoiceKind, clientCode: string): string {
+  if (kind === InvoiceKind.CreditNote) {
+    return CREDIT_PREFIX;
+  }
+  return clientCode === '' ? '' : `${clientCode}-`;
+}
+
+/** Returns the next gap-free number for a year, such as 2030-002, ACM-2030-002 for client code ACM, or CN-2030-001. */
+export async function nextNumber(storage: InvoiceStorage, year: string, kind: InvoiceKind = InvoiceKind.Invoice, clientCode = ''): Promise<string> {
   if (!YEAR.test(year)) {
     throw new InvoiceError([{ path: 'year', message: 'must be YYYY' }]);
   }
-  const prefix = kind === InvoiceKind.CreditNote ? CREDIT_PREFIX : '';
+  if (clientCode !== '' && !isValidClientCode(clientCode)) {
+    throw new InvoiceError([{ path: 'client.code', message: CLIENT_CODE_MESSAGE }]);
+  }
+  const prefix = prefixOf(kind, clientCode);
   const current = await highestRecorded(storage, year, new RegExp(`^${prefix}${year}-(\\d+)$`));
   const legacy = prefix === '' ? highest(await storage.list(year), new RegExp(`^${year}-(\\d+)\\.(?:json|pdf)$`)) : 0;
   return `${prefix}${year}-${String(Math.max(current, legacy) + 1).padStart(PAD, '0')}`;

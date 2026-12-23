@@ -20,7 +20,7 @@ function sendsPath(number: string): string {
 
 async function readRawSends(storage: InvoiceStorage, number: string): Promise<unknown[]> {
   if (!NUMBER_SHAPE.test(number)) {
-    throw new InvoiceError([{ path: 'invoiceNumber', message: 'must look like 2030-001 or CN-2030-001' }]);
+    throw new InvoiceError([{ path: 'invoiceNumber', message: 'must look like 2030-001, ACM-2030-001 or CN-2030-001' }]);
   }
   const path = sendsPath(number);
   if ((await storage.readText(path)) === null) {
