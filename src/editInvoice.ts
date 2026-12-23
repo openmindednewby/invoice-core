@@ -13,7 +13,7 @@ import type { InvoiceStorage } from './storage';
 import { InvoiceError } from './types';
 import type { InvoiceRecord, InvoiceRequest, IssuedInvoice } from './types';
 
-const EDITABLE = ['clientId', 'period', 'date', 'amounts', 'lines', 'template', 'layout'] as const;
+const EDITABLE = ['clientId', 'period', 'date', 'amounts', 'lines', 'template', 'layout', 'paymentTermsDays'] as const;
 
 type EditableField = (typeof EDITABLE)[number];
 

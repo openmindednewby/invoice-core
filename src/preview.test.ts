@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { renderDraftPdf } from './issue';
+import { BUILT_IN_LAYOUTS } from './layouts';
 import { renderPreviewPdf } from './preview';
 import { makeStorage, REQUEST } from './testing/fixtures';
 import { extractPdfText } from './testing/pdfText';
+import { buildInvoiceView } from './view';
 import type { RenderInput } from './view';
 
 const FRESH_DRAFT = { ...REQUEST, amounts: [], lines: [{ description: '', amount: '0.00' }], layout: 'compact' };
@@ -73,5 +75,65 @@ describe('renderDraftPdf', () => {
     const attempt = renderDraftPdf(makeStorage(), FRESH_DRAFT, { render: spyRender([]) });
 
     await expect(attempt).rejects.toMatchObject({ errors: [{ path: 'lines[0].amount' }] });
+  });
+});
+
+describe('buildInvoiceView due date INV-TERMS-1', () => {
+  async function dueDateFor(client: object, request: object): Promise<string | null> {
+    const seen: RenderInput[] = [];
+    await renderPreviewPdf(makeStorage({}, client), { ...REQUEST, ...request }, { render: spyRender(seen) });
+    return buildInvoiceView(seen[0]).dueDate;
+  }
+
+  it('with a client that has no payment terms, prints a blank due date', async () => {
+    const client = { paymentTermsDays: null };
+
+    const dueDate = await dueDateFor(client, {});
+
+    expect(dueDate).toBeNull();
+  });
+
+  it('with a request override, prints the due date from the override', async () => {
+    const client = { paymentTermsDays: 30 };
+
+    const dueDate = await dueDateFor(client, { paymentTermsDays: 60 });
+
+    expect(dueDate).toBe('07/12/2030');
+  });
+
+  it('with a null request override, prints a blank due date', async () => {
+    const client = { paymentTermsDays: 30 };
+
+    const dueDate = await dueDateFor(client, { paymentTermsDays: null });
+
+    expect(dueDate).toBeNull();
+  });
+});
+
+describe('renderPreviewPdf without payment terms INV-TERMS-1', () => {
+  it.each(Object.keys(BUILT_IN_LAYOUTS))('with the %s layout, prints no due-date label', async (layout) => {
+    const storage = makeStorage({}, { paymentTermsDays: null });
+
+    const pdf = await renderPreviewPdf(storage, { ...REQUEST, layout });
+
+    const text = await extractPdfText(pdf);
+    expect(text).not.toMatch(/Due date|Ημ\. Πληρωμής|terms/i);
+    expect(text).toContain('IBAN');
+  });
+
+  it('with a null override on a client with terms, prints no due-date label', async () => {
+    const storage = makeStorage({}, { paymentTermsDays: 30 });
+
+    const pdf = await renderPreviewPdf(storage, { ...REQUEST, paymentTermsDays: null });
+
+    expect(await extractPdfText(pdf)).not.toMatch(/Due date|Ημ\. Πληρωμής/);
+  });
+
+  it('with client terms, still prints the due-date row', async () => {
+    const storage = makeStorage({}, { paymentTermsDays: 30 });
+
+    const pdf = await renderPreviewPdf(storage, REQUEST);
+
+    expect(await extractPdfText(pdf)).toContain('07/11/2030');
   });
 });

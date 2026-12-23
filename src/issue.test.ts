@@ -189,3 +189,32 @@ describe('issued PDF AC-12', () => {
     expect(text).toContain('2030-001');
   });
 });
+
+describe('issueInvoice INV-TERMS-1', () => {
+  it('with a client that has no payment terms, issues a final invoice', async () => {
+    const storage = makeStorage({}, { paymentTermsDays: null });
+
+    const issued = await issueInvoice(storage, REQUEST, { render: fakePdf });
+
+    expect(issued.number).toBe('2030-001');
+  });
+
+  it('with a payment terms override, stores it on the record request', async () => {
+    const storage = makeStorage({}, { paymentTermsDays: null });
+
+    await issueInvoice(storage, { ...REQUEST, paymentTermsDays: 15 }, { render: fakePdf });
+
+    expect((await readInvoice(storage, '2030-001')).request.paymentTermsDays).toBe(15);
+  });
+});
+
+describe('issued PDF without payment terms INV-TERMS-1', () => {
+  it('with a client that has no payment terms, prints no due-date label', async () => {
+    const storage = makeStorage({}, { paymentTermsDays: null });
+
+    const issued = await issueInvoice(storage, REQUEST);
+
+    const text = await extractPdfText((await storage.readBytes(issued.pdfPath)) ?? new Uint8Array());
+    expect(text).not.toMatch(/Due date|Ημ\. Πληρωμής/);
+  });
+});
