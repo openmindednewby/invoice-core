@@ -1,3 +1,4 @@
+import { CLIENT_CODE_MESSAGE, isValidClientCode } from './clientCode';
 import { WEBSITE_REFUSAL, websiteHref } from './signature/website';
 import type { FieldError } from './types';
 
@@ -47,12 +48,14 @@ export function clientShape(client: object): FieldError[] {
   const days = data.paymentTermsDays;
   const badDays = days !== null && (!Number.isInteger(days) || (days as number) < 0);
   const badPeriodShown = data.periodShownEnabled !== undefined && typeof data.periodShownEnabled !== 'boolean';
+  const badCode = data.code !== undefined && data.code !== '' && !(typeof data.code === 'string' && isValidClientCode(data.code));
   return [
     ...required('client', data, ['name', 'vatNumber', 'vatRule', 'description']),
     ...strings('client', data, ['template', 'layout']),
     ...lines('client', data, ['addressLines', 'taxLines']),
     ...(badDays ? [{ path: 'client.paymentTermsDays', message: 'must be null or a whole number of days, 0 or more' }] : []),
     ...(badPeriodShown ? [{ path: 'client.periodShownEnabled', message: 'must be true or false' }] : []),
+    ...(badCode ? [{ path: 'client.code', message: CLIENT_CODE_MESSAGE }] : []),
   ];
 }
 

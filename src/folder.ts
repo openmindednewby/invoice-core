@@ -9,7 +9,7 @@ const LEGACY_YEAR = /^\d{4}$/;
 const LEGACY_FILE = /^(\d{4}-\d+)\.(json|pdf)$/;
 const OS_FILES = new Set(['desktop.ini', 'thumbs.db', '.ds_store']);
 
-export const NUMBER_SHAPE = /^(CN-)?\d{4}-\d+$/;
+export const NUMBER_SHAPE = /^(?:CN-|[A-Z][A-Z0-9]{2,5}-)?\d{4}-\d+$/;
 
 /** Whether a file is one the operating system leaves in any folder. */
 export function isOsFile(name: string): boolean {

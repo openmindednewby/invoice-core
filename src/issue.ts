@@ -21,6 +21,8 @@ function renderWithin(work: Promise<Uint8Array>, timeoutMs: number): Promise<Uin
   return rejectWithin(work, timeoutMs, () => new InvoiceError([{ path: 'pdf', message: `rendering did not finish within ${timeoutMs} ms` }]));
 }
 
+export const NUMBER_MESSAGE = 'must look like 2030-001, ACM-2030-001 or CN-2030-001';
+
 export const NUMBER_LOCK = 'invoice-number';
 
 export type PdfRender = (input: RenderInput) => Promise<Uint8Array>;
@@ -57,7 +59,7 @@ export async function issueInvoice(storage: InvoiceStorage, request: InvoiceRequ
   const render = rendererFor(storage, options);
   return storage.withLock(NUMBER_LOCK, async () => {
     await assertNoConflicts(storage, final.date.slice(0, 4));
-    const number = await nextNumber(storage, final.date.slice(0, 4));
+    const number = await nextNumber(storage, final.date.slice(0, 4), InvoiceKind.Invoice, parties.client.code ?? '');
     const lines = resolveLines(final, parties.client);
     const pdf = await render({ request: final, number, parties, lines });
     const totals = computeTotals(lines, parties.rule.ratePercent, grossCentsOf(final));
@@ -81,7 +83,7 @@ function completeRecord(raw: Partial<InvoiceRecord> & Pick<InvoiceRecord, 'numbe
 /** Reads an issued record; a record from the old layout's shape gets its kind, lines and totals. */
 export async function readInvoice(storage: InvoiceStorage, number: string): Promise<InvoiceRecord> {
   if (!NUMBER_SHAPE.test(number)) {
-    throw new InvoiceError([{ path: 'invoiceNumber', message: 'must look like 2030-001 or CN-2030-001' }]);
+    throw new InvoiceError([{ path: 'invoiceNumber', message: NUMBER_MESSAGE }]);
   }
   return completeRecord(await readJsonFile<InvoiceRecord>(storage, recordPath(number), 'invoiceNumber'));
 }

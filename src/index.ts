@@ -37,6 +37,7 @@ export type { LineQuantity } from './lineQuantity';
 export { createMemoryStorage } from './memoryStorage';
 export { centsToAmount, formatCents, toCents, vatCents } from './money';
 export { claimInvoice, nextNumber } from './numbering';
+export { CLIENT_CODE, CLIENT_CODE_MESSAGE, clientCodeErrors, isValidClientCode, suggestClientCode } from './clientCode';
 export { openDataFolder } from './openFolder';
 export { checkRequest, loadParties } from './parties';
 export { markPaid, markUnpaid, paymentStateOf, readPaymentStatus } from './paymentStatus';

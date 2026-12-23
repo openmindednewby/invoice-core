@@ -11,7 +11,7 @@ export interface Company {
 export interface Client {
   name: string; addressLines: string[]; taxLines: string[]; vatNumber: string;
   vatRule: string; paymentTermsDays: number | null; description: string; template?: string; layout?: string;
-  periodShownEnabled?: boolean;
+  periodShownEnabled?: boolean; code?: string;
 }
 
 export interface VatRule {
