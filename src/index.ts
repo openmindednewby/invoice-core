@@ -25,6 +25,7 @@ export { FolderOpenState } from './FolderOpenState';
 export { InvoiceKind } from './InvoiceKind';
 export { InvoiceSentError, isInvoiceSentError } from './InvoiceSentError';
 export { issueInvoice, listIssued, NUMBER_LOCK, readInvoice, renderDraftPdf, reprintInvoice } from './issue';
+export { renderPreviewPdf } from './preview';
 export type { IssueOptions, PdfRender } from './issue';
 export { LayoutAlign } from './LayoutAlign';
 export { LayoutStyle } from './LayoutStyle';
