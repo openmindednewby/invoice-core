@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.38.0
+
+- `InvoiceRequest.vatRule` (optional) picks the VAT rule for one invoice; preview, draft, issue and edit use it over the client's `vatRule`, and the record keeps the rule used. Left out, the client's rule applies as before. An unknown id refuses on path `vatRule` (INV-PREVIEW-LAYOUT-1 "Preview follows the chosen layout", D-PL-4).
+- Built-in rule `cy-exempt`: 0%, prints "VAT exempt" / "Απαλλάσσεται" with a note citing Cyprus VAT Law 95(I)/2000, section 26 and Seventh Schedule; not yet reviewed by an accountant.
+
 ## 0.37.0
 
 - `renderPreviewPdf(storage, request, options?)` renders a draft in its layout while it is edited: zero or unreadable amounts print as 0.00 and a blank period does not block; company, client, rule and layout errors still refuse. `renderDraftPdf` and issuing are unchanged (INV-PREVIEW-LAYOUT-1 "Preview follows the chosen layout").
