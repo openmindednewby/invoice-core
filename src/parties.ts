@@ -35,12 +35,8 @@ export async function loadParties(storage: InvoiceStorage, clientId: string): Pr
   return { company, client, rule: await loadRule(storage, client.vatRule) };
 }
 
-/** Checks a request and returns its parties; final mode also refuses blank required fields. */
-export async function checkRequest(storage: InvoiceStorage, request: InvoiceRequest): Promise<Parties> {
-  const errors = validateRequest(request);
-  if (errors.length > 0) {
-    throw new InvoiceError(errors);
-  }
+/** Reads a request's parties and refuses bad shapes; final mode also refuses blank required fields. */
+export async function checkParties(storage: InvoiceStorage, request: InvoiceRequest): Promise<Parties> {
   const parties = await loadParties(storage, request.clientId);
   const shape = [...companyShape(parties.company), ...clientShape(parties.client), ...ruleShape(parties.rule)];
   if (shape.length > 0) {
@@ -51,4 +47,13 @@ export async function checkRequest(storage: InvoiceStorage, request: InvoiceRequ
     throw new InvoiceError(missing);
   }
   return parties;
+}
+
+/** Checks a request and returns its parties; final mode also refuses blank required fields. */
+export async function checkRequest(storage: InvoiceStorage, request: InvoiceRequest): Promise<Parties> {
+  const errors = validateRequest(request);
+  if (errors.length > 0) {
+    throw new InvoiceError(errors);
+  }
+  return checkParties(storage, request);
 }

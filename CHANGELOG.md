@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.0
+
+- `renderPreviewPdf(storage, request, options?)` renders a draft in its layout while it is edited: zero or unreadable amounts print as 0.00 and a blank period does not block; company, client, rule and layout errors still refuse. `renderDraftPdf` and issuing are unchanged (INV-PREVIEW-LAYOUT-1 "Preview follows the chosen layout").
+- `checkParties` (internal) holds the party checks of `checkRequest`.
+
 ## 0.36.0
 
 - `answerLine` answers one bank line by hand with a kind, category and optional proof answer (`RuleProof.Personal`, `RuleProof.BankLine`); scope `AnswerScope.OnlyThisLine` writes no payee rule, `AnswerScope.AllFromPayee` saves the rule with its proof and answers the payee's other open lines; returns the answer id and lines covered.
