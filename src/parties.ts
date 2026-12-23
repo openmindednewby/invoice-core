@@ -8,14 +8,14 @@ import { missingForFinal, validateRequest } from './validate';
 
 const SAFE_ID = /^[\w-]+$/;
 
-async function loadRule(storage: InvoiceStorage, id: string): Promise<VatRule> {
+async function loadRule(storage: InvoiceStorage, id: string, path: string): Promise<VatRule> {
   const safe = SAFE_ID.test(id);
   if (safe && (await storage.readText(`rules/${id}.json`)) !== null) {
     return readJsonFile<VatRule>(storage, `rules/${id}.json`, 'rule');
   }
   const builtIn = BUILT_IN_RULES.get(id);
   if (!builtIn) {
-    throw new InvoiceError([{ path: 'client.vatRule', message: `unknown VAT rule "${id}"` }]);
+    throw new InvoiceError([{ path, message: `unknown VAT rule "${id}"` }]);
   }
   return builtIn;
 }
@@ -27,17 +27,18 @@ export function assertSafeClientId(clientId: string): void {
   }
 }
 
-/** Reads the request's company, client and VAT rule, refusing if any is missing. */
-export async function loadParties(storage: InvoiceStorage, clientId: string): Promise<Parties> {
+/** Reads the company, client and VAT rule, refusing if any is missing; a given rule id wins over the client's. */
+export async function loadParties(storage: InvoiceStorage, clientId: string, vatRule?: string): Promise<Parties> {
   assertSafeClientId(clientId);
   const company = await readJsonFile<Company>(storage, 'company.json', 'company');
   const client = await readJsonFile<Client>(storage, `clients/${clientId}.json`, 'client');
-  return { company, client, rule: await loadRule(storage, client.vatRule) };
+  const rule = vatRule === undefined ? await loadRule(storage, client.vatRule, 'client.vatRule') : await loadRule(storage, vatRule, 'vatRule');
+  return { company, client, rule };
 }
 
 /** Reads a request's parties and refuses bad shapes; final mode also refuses blank required fields. */
 export async function checkParties(storage: InvoiceStorage, request: InvoiceRequest): Promise<Parties> {
-  const parties = await loadParties(storage, request.clientId);
+  const parties = await loadParties(storage, request.clientId, request.vatRule);
   const shape = [...companyShape(parties.company), ...clientShape(parties.client), ...ruleShape(parties.rule)];
   if (shape.length > 0) {
     throw new InvoiceError(shape);
