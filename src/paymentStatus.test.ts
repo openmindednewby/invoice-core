@@ -140,3 +140,23 @@ describe('paymentStateOf AC-14', () => {
     expect(state).toBe(PaymentState.Unpaid);
   });
 });
+
+describe('paymentStateOf INV-TERMS-1', () => {
+  it('with a longer request override, is not overdue after the client terms', async () => {
+    const { record } = await issued(30);
+    const longer = { ...record, request: { ...record.request, paymentTermsDays: 60 } };
+
+    const state = paymentStateOf(longer, { paidOn: null }, '2030-11-08');
+
+    expect(state).toBe(PaymentState.Unpaid);
+  });
+
+  it('with a null request override, is never overdue', async () => {
+    const { record } = await issued(30);
+    const noTerms = { ...record, request: { ...record.request, paymentTermsDays: null } };
+
+    const state = paymentStateOf(noTerms, { paidOn: null }, '2040-01-01');
+
+    expect(state).toBe(PaymentState.Unpaid);
+  });
+});

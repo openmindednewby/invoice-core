@@ -3,7 +3,8 @@ import { readJsonFile, toJson } from './folder';
 import { InvoiceKind } from './InvoiceKind';
 import { formatCents } from './money';
 import { assertSafeClientId } from './parties';
-import { addDays, displayDate, periodTexts } from './period';
+import { dueDateOf } from './paymentTerms';
+import { displayDate, periodTexts } from './period';
 import type { InvoiceStorage } from './storage';
 import { InvoiceError } from './types';
 import type { FieldError, InvoiceRecord } from './types';
@@ -55,12 +56,12 @@ async function readStored(storage: InvoiceStorage, path: string): Promise<EmailT
 }
 
 function placeholderValues(record: InvoiceRecord): ReadonlyMap<string, string> {
-  const terms = record.client.paymentTermsDays;
+  const due = dueDateOf(record.request, record.client);
   return new Map([
     ['number', record.number],
     ['period', periodTexts(record.request.period).el],
     ['total', formatCents(record.totals.totalCents)],
-    ['dueDate', typeof terms === 'number' ? displayDate(addDays(record.request.date, terms)) : ''],
+    ['dueDate', due === null ? '' : displayDate(due)],
     ['clientName', record.client.name],
     ['companyName', record.company.name],
   ]);

@@ -207,3 +207,23 @@ describe('saveSenderAddress', () => {
     expect(await readSenderAddress(storage)).toBeNull();
   });
 });
+
+describe('fillEmailTemplate INV-TERMS-1', () => {
+  it('with a request override, fills the due date from the override', async () => {
+    const base = await issuedRecord();
+    const record: InvoiceRecord = { ...base, request: { ...base.request, paymentTermsDays: 60 } };
+
+    const filled = fillEmailTemplate({ subject: 'Due', body: '[{dueDate}]' }, record);
+
+    expect(filled.body).toBe('[07/12/2030]');
+  });
+
+  it('with a null request override, leaves the due date empty', async () => {
+    const base = await issuedRecord();
+    const record: InvoiceRecord = { ...base, request: { ...base.request, paymentTermsDays: null } };
+
+    const filled = fillEmailTemplate({ subject: 'Due', body: '[{dueDate}]' }, record);
+
+    expect(filled.body).toBe('[]');
+  });
+});

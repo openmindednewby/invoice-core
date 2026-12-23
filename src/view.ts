@@ -1,7 +1,8 @@
 import { InvoiceKind } from './InvoiceKind';
 import { computeTotals, grossCentsOf, resolveLines } from './lines';
 import { formatCents } from './money';
-import { addDays, displayDate, periodTexts } from './period';
+import { dueDateOf } from './paymentTerms';
+import { displayDate, periodTexts } from './period';
 import type { InvoiceRequest, Parties, ResolvedLine, Totals } from './types';
 import { isBlank } from './validate';
 
@@ -16,7 +17,7 @@ export interface RenderInput {
 }
 
 export interface InvoiceView {
-  draft: boolean; creditNote: boolean; number: string; date: string; dueDate: string; periodEn: string; periodEl: string; periodShown: boolean;
+  draft: boolean; creditNote: boolean; number: string; date: string; dueDate: string | null; periodEn: string; periodEl: string; periodShown: boolean;
   company: { name: string; addressLines: string[]; regNo: string; vatNumber: string; bank: string; iban: string; bic: string };
   client: { name: string; addressLines: string[]; taxLines: string[] };
   rows: { description: string; amount: string }[];
@@ -34,12 +35,13 @@ export function buildInvoiceView(input: RenderInput): InvoiceView {
   const lines = input.lines ?? resolveLines(request, client);
   const totals = input.totals ?? computeTotals(lines, rule.ratePercent, grossCentsOf(request));
   const period = periodTexts(request.period);
+  const due = dueDateOf(request, client);
   return {
     draft: number === null,
     creditNote: input.kind === InvoiceKind.CreditNote,
     number: number ?? DRAFT_NUMBER,
     date: displayDate(request.date),
-    dueDate: typeof client.paymentTermsDays === 'number' ? displayDate(addDays(request.date, client.paymentTermsDays)) : BLANK_MARK,
+    dueDate: due === null ? null : displayDate(due),
     periodEn: period.en,
     periodEl: period.el,
     periodShown: client.periodShownEnabled !== false,

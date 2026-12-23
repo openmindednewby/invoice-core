@@ -88,7 +88,7 @@ function payment(view: InvoiceView, layout: InvoiceLayout): PdfNode[] {
   }
   const rows = [
     ['Bank / Τράπεζα', view.company.bank], ['Account Name / Δικαιούχος', view.company.name], ['IBAN', view.company.iban], ['BIC / SWIFT', view.company.bic],
-    ['Due date / Ημ. Πληρωμής', view.dueDate], ['Reference / Αιτιολογία', view.number],
+    ...(view.dueDate === null ? [] : [['Due date / Ημ. Πληρωμής', view.dueDate]]), ['Reference / Αιτιολογία', view.number],
   ];
   const headingColour = layout.style === LayoutStyle.Boxed ? layout.muted : layout.accent;
   return [

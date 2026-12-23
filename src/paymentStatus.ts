@@ -1,7 +1,7 @@
 import { InvoiceKind } from './InvoiceKind';
 import { readInvoice } from './issue';
 import { PaymentState } from './PaymentState';
-import { addDays } from './period';
+import { dueDateOf } from './paymentTerms';
 import { readStatusFile, updateStatusFile } from './statusFile';
 import type { InvoiceStorage } from './storage';
 import { InvoiceError } from './types';
@@ -42,7 +42,7 @@ export function paymentStateOf(record: InvoiceRecord, status: PaymentStatus, tod
   if (status.paidOn !== null) {
     return PaymentState.Paid;
   }
-  const terms = record.client.paymentTermsDays;
-  const overdue = typeof terms === 'number' && today > addDays(record.request.date, terms);
+  const due = dueDateOf(record.request, record.client);
+  const overdue = due !== null && today > due;
   return overdue ? PaymentState.Overdue : PaymentState.Unpaid;
 }

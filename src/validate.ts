@@ -50,6 +50,10 @@ export function validateRequest(req: InvoiceRequest): FieldError[] {
   }
   req.amounts.forEach((amount, i) => errors.push(...amountErrors(amount, `amounts[${i}]`)));
   errors.push(...validateLines(lines));
+  const days = req.paymentTermsDays;
+  if (days !== undefined && days !== null && (!Number.isInteger(days) || days < 0)) {
+    errors.push({ path: 'paymentTermsDays', message: 'must be null or a whole number of days, 0 or more' });
+  }
   if (req.grossTotal !== undefined) {
     errors.push(...amountErrors(req.grossTotal, 'grossTotal'));
   }
@@ -63,7 +67,7 @@ export function missingForFinal(company: Company, client: Client, lines: Invoice
     ['company.regNo', company.regNo], ['company.vatNumber', company.vatNumber],
     ['company.bank', company.bank], ['company.iban', company.iban], ['company.bic', company.bic],
     ['client.name', client.name], ['client.addressLines', client.addressLines?.join('')],
-    ['client.vatNumber', client.vatNumber], ['client.paymentTermsDays', client.paymentTermsDays],
+    ['client.vatNumber', client.vatNumber],
     ...(lines.length === 0 ? [['client.description', client.description] as [string, unknown]] : []),
     ...lines.map((line, i): [string, unknown] => [`lines[${i}].description`, line.description]),
   ];
