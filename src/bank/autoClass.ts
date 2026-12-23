@@ -1,6 +1,7 @@
 import type { BankLine, LineClass } from './bankLine';
 import { BANK_CHARGES_CATEGORY } from './bankPaths';
 import { ClassSource } from './ClassSource';
+import { NUMBER_IN_TEXT } from '../numberShape';
 import { LineKind } from './LineKind';
 import { cardMerchant, hasPhrase, internetDebitText, normalise, payeeOf, sender, words } from './payeeText';
 
@@ -23,7 +24,6 @@ const CARD_TYPE = 'card purchase';
 const BANK_NAME = '1BANK';
 const INVOICE_PAID = /^Invoice\s(\S+)/i;
 const INVOICE_WORD = /INVOICE/i;
-const INVOICE_NUMBER = /\b\d{4}-(?!\d{1,2}-\d{1,2}\b)\d+\b/g;
 const DATE_WRITTEN = /\b(\d{4}-\d{1,2})-\d{1,2}\b/g;
 
 export interface Sorting {
@@ -63,7 +63,7 @@ function isDirector(payee: string, directors: string[]): boolean {
 
 function invoiceNumbers(description: string): string[] {
   const at = description.search(INVOICE_WORD);
-  return at < 0 ? [] : (description.slice(at).match(INVOICE_NUMBER) ?? []);
+  return at < 0 ? [] : [...description.slice(at).toUpperCase().matchAll(NUMBER_IN_TEXT)].map((match) => match[0]);
 }
 
 /** The stored invoice numbers of a line without those an older version read from a date such as 2026-11-06. */
