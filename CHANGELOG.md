@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.41.0
+
+- A final invoice no longer needs a client VAT number when its VAT rule is `cy-domestic-19`; every other rule still refuses a blank one on path `client.vatNumber` (INV-NOVAT-1 "Clients without a VAT number").
+
 ## 0.38.0
 
 - `InvoiceRequest.vatRule` (optional) picks the VAT rule for one invoice; preview, draft, issue and edit use it over the client's `vatRule`, and the record keeps the rule used. Left out, the client's rule applies as before. An unknown id refuses on path `vatRule` (INV-PREVIEW-LAYOUT-1 "Preview follows the chosen layout", D-PL-4).

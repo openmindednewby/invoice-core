@@ -1,4 +1,5 @@
 import { toCents } from './money';
+import { CY_DOMESTIC_RULE_ID } from './rules';
 import type { Client, Company, FieldError, InvoiceLine, InvoiceRequest } from './types';
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -60,14 +61,14 @@ export function validateRequest(req: InvoiceRequest): FieldError[] {
   return errors;
 }
 
-/** Lists required fields still blank; a final invoice is refused if any are. */
-export function missingForFinal(company: Company, client: Client, lines: InvoiceLine[] = []): FieldError[] {
+/** Lists required fields still blank; a final invoice is refused if any are. The client VAT number is optional under the Cyprus domestic rule. */
+export function missingForFinal(company: Company, client: Client, lines: InvoiceLine[] = [], ruleId: string = client.vatRule): FieldError[] {
   const required: [string, unknown][] = [
     ['company.name', company.name], ['company.addressLines', company.addressLines?.join('')],
     ['company.regNo', company.regNo], ['company.vatNumber', company.vatNumber],
     ['company.bank', company.bank], ['company.iban', company.iban], ['company.bic', company.bic],
     ['client.name', client.name], ['client.addressLines', client.addressLines?.join('')],
-    ['client.vatNumber', client.vatNumber],
+    ...(ruleId === CY_DOMESTIC_RULE_ID ? [] : [['client.vatNumber', client.vatNumber] as [string, unknown]]),
     ...(lines.length === 0 ? [['client.description', client.description] as [string, unknown]] : []),
     ...lines.map((line, i): [string, unknown] => [`lines[${i}].description`, line.description]),
   ];
