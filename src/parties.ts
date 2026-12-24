@@ -43,7 +43,7 @@ export async function checkParties(storage: InvoiceStorage, request: InvoiceRequ
   if (shape.length > 0) {
     throw new InvoiceError(shape);
   }
-  const missing = request.draft ? [] : missingForFinal(parties.company, parties.client, request.lines);
+  const missing = request.draft ? [] : missingForFinal(parties.company, parties.client, request.lines, parties.rule.id);
   if (missing.length > 0) {
     throw new InvoiceError(missing);
   }

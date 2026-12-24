@@ -1,7 +1,10 @@
 import type { VatRule } from './types';
 
+/** The Cyprus standard-rate rule; the only one that lets a client have no VAT number. */
+export const CY_DOMESTIC_RULE_ID = 'cy-domestic-19';
+
 const CY_DOMESTIC_19: VatRule = {
-  id: 'cy-domestic-19',
+  id: CY_DOMESTIC_RULE_ID,
   ratePercent: 19,
   labelEn: 'VAT',
   labelEl: 'ΦΠΑ',
