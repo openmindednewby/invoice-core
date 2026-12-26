@@ -1,5 +1,6 @@
 const CENTS_PER_UNIT = 100;
 const GROUP_SIZE = 3;
+const DECIMAL = /^\d+(\.\d+)?$/;
 const AMOUNT = /^\d{1,12}(\.\d{1,2})?$/;
 
 function groupThousands(digits: string): string {
@@ -24,6 +25,16 @@ export function formatCents(cents: number): string {
   const size = Math.abs(cents);
   const whole = groupThousands(Math.floor(size / CENTS_PER_UNIT).toString());
   return `${cents < 0 ? '-' : ''}${whole},${(size % CENTS_PER_UNIT).toString().padStart(2, '0')}`;
+}
+
+/** Formats a plain decimal in Greek style with at least the given decimals: "1240.5" becomes "1.240,5"; null if malformed. */
+export function formatDecimal(text: string, minDecimals = 0): string | null {
+  if (!DECIMAL.test(text)) {
+    return null;
+  }
+  const [whole = '', fraction = ''] = text.split('.');
+  const decimals = fraction.padEnd(minDecimals, '0');
+  return decimals === '' ? groupThousands(whole) : `${groupThousands(whole)},${decimals}`;
 }
 
 /** Formats cents as a plain amount: -4000 becomes "-40.00". */

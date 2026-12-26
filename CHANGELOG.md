@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The PDF prints quantity and unit price in two columns in every layout once any line has them; a line without them leaves both cells empty. With no quantity on any line the PDF is unchanged (D-IR3-1 "Two columns").
+- `InvoiceView` rows carry an optional `quantity` with the formatted `qty` and `unitPrice`.
+
 ## 0.41.0
 
 - A final invoice no longer needs a client VAT number when its VAT rule is `cy-domestic-19`; every other rule still refuses a blank one on path `client.vatNumber` (INV-NOVAT-1 "Clients without a VAT number").
