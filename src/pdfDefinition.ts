@@ -1,8 +1,9 @@
 import type { InvoiceLayout } from './layouts';
 import { LayoutStyle } from './LayoutStyle';
 import { boxedItems, boxedMeta, boxedTotals, headerRule } from './pdfBoxed';
-import { amountHead, GRAND_SIZE_GAIN, labelled, SECTION_GAP, value, WHITE } from './pdfCells';
+import { GRAND_SIZE_GAIN, labelled, SECTION_GAP, value } from './pdfCells';
 import type { PdfNode } from './pdfCells';
+import { itemColumns } from './pdfQuantity';
 import type { InvoiceView } from './view';
 
 const WATERMARK_COLOUR = '#A00000';
@@ -63,12 +64,8 @@ function meta(view: InvoiceView, layout: InvoiceLayout): PdfNode {
 }
 
 function items(view: InvoiceView, layout: InvoiceLayout): PdfNode {
-  const head = [
-    { text: 'DESCRIPTION / ΠΕΡΙΓΡΑΦΗ', bold: true, color: WHITE, fillColor: layout.accent },
-    amountHead(layout.accent),
-  ];
-  const rows = view.rows.map((row) => [value(row.description), { text: row.amount, alignment: 'right' }]);
-  return { id: 'items', table: { headerRows: 1, widths: ['*', 'auto'], body: [head, ...rows] }, layout: 'lightHorizontalLines', margin: [0, 0, 0, SECTION_GAP] };
+  const { head, rows, widths } = itemColumns(view, layout, 'auto');
+  return { id: 'items', table: { headerRows: 1, widths, body: [head, ...rows] }, layout: 'lightHorizontalLines', margin: [0, 0, 0, SECTION_GAP] };
 }
 
 function totals(view: InvoiceView, layout: InvoiceLayout): PdfNode {

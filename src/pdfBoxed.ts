@@ -1,6 +1,7 @@
 import type { InvoiceLayout } from './layouts';
-import { amountHead, GRAND_SIZE_GAIN, SECTION_GAP, value, WHITE } from './pdfCells';
+import { GRAND_SIZE_GAIN, SECTION_GAP, value } from './pdfCells';
 import type { PdfNode } from './pdfCells';
+import { amountWidth, itemColumns } from './pdfQuantity';
 import type { InvoiceView } from './view';
 
 const A4_WIDTH = 595.28;
@@ -65,11 +66,10 @@ export function boxedMeta(view: InvoiceView, layout: InvoiceLayout): PdfNode {
 
 /** The bordered line table with three empty rows to write in. */
 export function boxedItems(view: InvoiceView, layout: InvoiceLayout): PdfNode {
-  const head = [{ text: 'DESCRIPTION / ΠΕΡΙΓΡΑΦΗ', bold: true, color: WHITE, fillColor: layout.accent }, amountHead(layout.accent)];
-  const rows = view.rows.map((row) => [value(row.description), { text: row.amount, alignment: 'right' }]);
-  const empty = Array.from({ length: EMPTY_ROWS }, () => [{ text: '' }, { text: '' }]);
+  const { head, rows, widths } = itemColumns(view, layout, AMOUNT_WIDTH);
+  const empty = Array.from({ length: EMPTY_ROWS }, () => widths.map(() => ({ text: '' })));
   const heights = (row: number): number | 'auto' => (row === 0 ? 'auto' : ROW_HEIGHT);
-  return { id: 'items', table: { headerRows: 1, widths: ['*', AMOUNT_WIDTH], heights, body: [head, ...rows, ...empty] }, layout: lines, margin: [0, 0, 0, SECTION_GAP + SECTION_GAP] };
+  return { id: 'items', table: { headerRows: 1, widths, heights, body: [head, ...rows, ...empty] }, layout: lines, margin: [0, 0, 0, SECTION_GAP + SECTION_GAP] };
 }
 
 /** Totals in the amount column, the total in a framed shaded cell. */
@@ -82,5 +82,5 @@ export function boxedTotals(view: InvoiceView, layout: InvoiceLayout): PdfNode {
     [{ text: view.vatLabel, ...plain }, { text: view.vat, ...plain }],
     [{ text: grandLabel, ...grand }, { text: `€ ${view.total}`, ...grand, border: FULL_BORDER, fillColor: layout.band }],
   ];
-  return { id: 'totals', table: { widths: ['*', AMOUNT_WIDTH], body }, layout: { ...lines, paddingTop: (): number => TIGHT_PAD, paddingBottom: (): number => TIGHT_PAD }, margin: [0, 0, 0, SECTION_GAP + SECTION_GAP] };
+  return { id: 'totals', table: { widths: ['*', amountWidth(view, layout, AMOUNT_WIDTH)], body }, layout: { ...lines, paddingTop: (): number => TIGHT_PAD, paddingBottom: (): number => TIGHT_PAD }, margin: [0, 0, 0, SECTION_GAP + SECTION_GAP] };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { computeTotals } from './lines';
-import { formatCents, toCents, vatCents } from './money';
+import { formatCents, formatDecimal, toCents, vatCents } from './money';
 
 describe('toCents AC-12', () => {
   it('with 0.10 and 0.20, adds to exactly 30 cents', () => {
@@ -22,6 +22,20 @@ describe('formatCents AC-12', () => {
     const formatted = [formatCents(295200), formatCents(5)];
 
     expect(formatted).toEqual(['2.952,00', '0,05']);
+  });
+});
+
+describe('formatDecimal D-IR3-1', () => {
+  it.each([['2', 0, '2'], ['1240', 0, '1.240'], ['0.125', 0, '0,125'], ['8.5', 2, '8,50'], ['0.125', 2, '0,125']])('with %s and at least %i decimals, gives %s', (text, minDecimals, expected) => {
+    const formatted = formatDecimal(text, minDecimals);
+
+    expect(formatted).toBe(expected);
+  });
+
+  it.each(['', 'abc', '-1', '1,5', '2.'])('with the malformed "%s", returns null', (text) => {
+    const formatted = formatDecimal(text);
+
+    expect(formatted).toBeNull();
   });
 });
 
