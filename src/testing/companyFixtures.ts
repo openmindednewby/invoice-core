@@ -3,7 +3,7 @@ import type { InvoiceStorage } from '../storage';
 import { companyJson } from './fixtures';
 import { storageWith } from './inboxFixtures';
 
-export const COMPANY_NAME = 'MOON CUBE LTD';
+export const COMPANY_NAME = 'ACME TRADING LTD';
 export const COMPANY_CARD = '6584';
 export const OTHER_CARD = '4290';
 

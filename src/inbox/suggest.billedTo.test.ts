@@ -23,7 +23,7 @@ describe('addInboxFiles with a receipt billed to someone else', () => {
 });
 
 describe('addInboxFiles with a receipt billed to the company', () => {
-  it.each(['Moon Cube Ltd', 'MOON CUBE LIMITED', 'Moon Cube, Ltd.', COMPANY_NAME])('AC-03 with the company written as %s, links it', async (billedTo) => {
+  it.each(['Acme Trading Ltd', 'ACME TRADING LIMITED', 'Acme Trading, Ltd.', COMPANY_NAME])('AC-03 with the company written as %s, links it', async (billedTo) => {
     const storage = await companyStorage([L1]);
 
     const added = await addInboxFiles(storage, [incoming('a.pdf', { billedTo })], NOW);
