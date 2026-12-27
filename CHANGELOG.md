@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.43.0
+
+- `editInvoice` accepts `vatRule`: a changed rule recalculates VAT, total and PDF and is logged as an edit; present but `undefined`, the invoice drops its own rule and the client's applies; left out, the invoice keeps its rule. An unknown id refuses on path `vatRule`. Sent invoices, credited invoices and credit notes are still refused (INV-EDIT-VAT-1 "Changing the client of an issued invoice keeps the old VAT").
+
 ## Unreleased
 
 - The PDF prints quantity and unit price in two columns in every layout once any line has them; a line without them leaves both cells empty. With no quantity on any line the PDF is unchanged (D-IR3-1 "Two columns").
