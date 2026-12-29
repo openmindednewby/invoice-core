@@ -7,6 +7,8 @@ import { importStatement, lineKey, readLedger } from './importLedger';
 
 const CAFE = { date: '2026-10-09', description: 'EXAMPLE CAFE LTD PURCHASE', type: 'Card Purchase - Local', debit: 7, credit: null, balance: 989.66, bankReference: 'BR0000000002' };
 const SHOP = { ...CAFE, date: '2026-10-10', description: 'EXAMPLE SHOP LTD PURCHASE', debit: 3, balance: 986.66 };
+const SPACED = { ...CAFE, description: 'EXAMPLE BUTCHER PURCHASE CY Card 4***0000 2026-10-08 7.00 EUR Auth 378036 Trace 398693' };
+const UNSPACED = { ...SPACED, description: 'EXAMPLE BUTCHER PURCHASE CY Card 4***0000 2026-10-08 7.00 EUR Auth378036 Trace 398693' };
 const OPTIONS = { fileName: 'TransactionHistory_x.xlsx', bytes: bocXlsx(), directors: [] };
 
 describe('lineKey', () => {
@@ -106,6 +108,37 @@ describe('importStatement', () => {
     const again = await importStatement(storage, parseBocRows(bocRows([CAFE, CAFE, CAFE])), OPTIONS);
 
     expect({ added: again.added, stored: (await readLedger(storage, TEST_ACCOUNT)).length }).toEqual({ added: 1, stored: 3 });
+  });
+
+  it.each([
+    ['with the space first', SPACED, UNSPACED],
+    ['without the space first', UNSPACED, SPACED],
+  ])('with one payment whose text differs only in spaces between two files, %s, stores it once', async (_order, first, second) => {
+    const storage = createMemoryStorage();
+    await importStatement(storage, parseBocRows(bocRows([first])), OPTIONS);
+
+    const again = await importStatement(storage, parseBocRows(bocRows([second])), OPTIONS);
+
+    expect({ added: again.added, already: again.alreadyImported, stored: (await readLedger(storage, TEST_ACCOUNT)).map((line) => line.description) })
+      .toEqual({ added: 0, already: 1, stored: [first.description] });
+  });
+
+  it('with one payment whose text differs only in spaces and that has no bank reference, stores it once', async () => {
+    const storage = createMemoryStorage();
+    await importStatement(storage, parseBocRows(bocRows([{ ...SPACED, bankReference: '' }])), OPTIONS);
+
+    const again = await importStatement(storage, parseBocRows(bocRows([{ ...UNSPACED, bankReference: '' }])), OPTIONS);
+
+    expect({ added: again.added, stored: (await readLedger(storage, TEST_ACCOUNT)).length }).toEqual({ added: 0, stored: 1 });
+  });
+
+  it('with the same text but another balance, keeps both payments', async () => {
+    const storage = createMemoryStorage();
+    await importStatement(storage, parseBocRows(bocRows([SPACED])), OPTIONS);
+
+    const again = await importStatement(storage, parseBocRows(bocRows([{ ...UNSPACED, balance: 982.66 }])), OPTIONS);
+
+    expect({ added: again.added, stored: (await readLedger(storage, TEST_ACCOUNT)).length }).toEqual({ added: 1, stored: 2 });
   });
 });
 
