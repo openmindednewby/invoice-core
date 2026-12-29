@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.43.1
+
+- A bank import no longer stores one payment twice when two statement files space its text differently (`Auth 378036`, `Auth378036`); date, amount, balance and reference must still match (INV-COSTSUM-1 "Total expenses for the accountant").
+
 ## 0.43.0
 
 - `editInvoice` accepts `vatRule`: a changed rule recalculates VAT, total and PDF and is logged as an edit; present but `undefined`, the invoice drops its own rule and the client's applies; left out, the invoice keeps its rule. An unknown id refuses on path `vatRule`. Sent invoices, credited invoices and credit notes are still refused (INV-EDIT-VAT-1 "Changing the client of an issued invoice keeps the old VAT").

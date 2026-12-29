@@ -64,7 +64,8 @@ export function lineKey(account: string, line: BankLine): string {
 }
 
 function identity(account: string, line: BankLine): string {
-  return `${lineKey(account, line)}|${fingerprint(line)}`;
+  const spaceless = { ...line, description: line.description.replace(/\s+/gu, '') };
+  return `${lineKey(account, spaceless)}|${fingerprint(spaceless)}`;
 }
 
 function countBy(values: string[]): Map<string, number> {
