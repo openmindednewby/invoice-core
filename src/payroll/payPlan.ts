@@ -1,0 +1,107 @@
+import { CENTS_PER_UNIT } from '../bank/cents';
+import { isMonth } from '../expenses/recurringPeriods';
+import { addMonthsToPeriod } from '../recurring/recurringPeriod';
+import type { FieldError } from '../types';
+import { PayRole } from './PayRole';
+
+/** The same gross pay every month. */
+export interface GrossPay {
+  readonly grossCents: number;
+}
+
+/** A total employer cost to spend over a number of months; the gross pay is calculated from it. */
+export interface BudgetPay {
+  readonly budgetCents: number;
+  readonly months: number;
+}
+
+export interface PayPlan {
+  readonly id: string;
+  readonly name: string;
+  readonly role: PayRole;
+  readonly firstMonth: string;
+  readonly lastMonth: string | null;
+  readonly pay: GrossPay | BudgetPay;
+  readonly doubleMonths: readonly string[];
+  readonly holidayFundEnabled: boolean;
+}
+
+export type PayPlanFields = Readonly<Record<keyof PayPlan, unknown>>;
+
+const SAFE_ID = /^[\w-]+$/;
+const ROLES: readonly unknown[] = [PayRole.Employee, PayRole.Director];
+const REAL_MONTH = 'must be a month as YYYY-MM';
+const WHOLE_CENTS = 'must be a whole number of cents above 0';
+
+function isMonthText(value: unknown): value is string {
+  return typeof value === 'string' && isMonth(value);
+}
+
+function isCount(value: unknown): value is number {
+  return Number.isSafeInteger(value) && Number(value) > 0;
+}
+
+function errorIf(wrong: boolean, path: string, message: string): FieldError[] {
+  return wrong ? [{ path, message }] : [];
+}
+
+function budgetErrors(budgetCents: unknown, months: unknown): FieldError[] {
+  if (!isCount(budgetCents) || !isCount(months)) {
+    return [
+      ...errorIf(!isCount(budgetCents), 'pay.budgetCents', WHOLE_CENTS),
+      ...errorIf(!isCount(months), 'pay.months', 'must be a whole number above 0'),
+    ];
+  }
+  return errorIf(budgetCents < months * CENTS_PER_UNIT, 'pay.budgetCents', 'is too small for one month: it leaves less than 1.00 a month');
+}
+
+function payErrors(pay: unknown): FieldError[] {
+  const fields = (typeof pay === 'object' && pay !== null ? pay : {}) as Partial<Record<keyof GrossPay | keyof BudgetPay, unknown>>;
+  const hasGross = 'grossCents' in fields;
+  if (hasGross === 'budgetCents' in fields) {
+    return [{ path: 'pay', message: 'must have a gross a month or a budget, one of the two' }];
+  }
+  return hasGross ? errorIf(!isCount(fields.grossCents), 'pay.grossCents', WHOLE_CENTS) : budgetErrors(fields.budgetCents, fields.months);
+}
+
+function monthErrors({ firstMonth, lastMonth }: PayPlanFields): FieldError[] {
+  if (!isMonthText(firstMonth)) {
+    return [{ path: 'firstMonth', message: REAL_MONTH }];
+  }
+  if (lastMonth === null) {
+    return [];
+  }
+  return isMonthText(lastMonth)
+    ? errorIf(lastMonth < firstMonth, 'lastMonth', `must not be before the first month ${firstMonth}`)
+    : [{ path: 'lastMonth', message: REAL_MONTH }];
+}
+
+function doubleMonthErrors(plan: PayPlan): FieldError[] {
+  const end = lastPlannedMonth(plan);
+  const outside = plan.doubleMonths.filter((month) => month < plan.firstMonth || (end !== null && month > end));
+  return errorIf(outside.length > 0, 'doubleMonths', `outside the months of the plan: ${outside.join(', ')}`);
+}
+
+/** The last month a plan covers: its last month or the end of its budget months, the earlier one; null when it stays open. */
+export function lastPlannedMonth(plan: Pick<PayPlan, 'firstMonth' | 'lastMonth' | 'pay'>): string | null {
+  const budgetEnd = 'budgetCents' in plan.pay ? addMonthsToPeriod(plan.firstMonth, plan.pay.months - 1) : null;
+  if (budgetEnd === null || plan.lastMonth === null) {
+    return budgetEnd ?? plan.lastMonth;
+  }
+  return budgetEnd < plan.lastMonth ? budgetEnd : plan.lastMonth;
+}
+
+/** Everything wrong with a person's pay plan, one entry per field; empty when it can be calculated and saved. */
+export function payPlanErrors(plan: PayPlanFields): FieldError[] {
+  const { id, name, role, doubleMonths, holidayFundEnabled } = plan;
+  const errors = [
+    ...errorIf(typeof id !== 'string' || !SAFE_ID.test(id), 'id', 'must hold only letters, digits, - and _'),
+    ...errorIf(typeof name !== 'string' || name.trim() === '', 'name', 'is required'),
+    ...errorIf(!ROLES.includes(role), 'role', 'must be employee or director'),
+    ...monthErrors(plan),
+    ...payErrors(plan.pay),
+    ...errorIf(!Array.isArray(doubleMonths) || !doubleMonths.every(isMonthText), 'doubleMonths', 'must be a list of months as YYYY-MM'),
+    ...errorIf(typeof holidayFundEnabled !== 'boolean', 'holidayFundEnabled', 'must be true or false'),
+  ];
+  return errors.length > 0 ? errors : doubleMonthErrors(plan as PayPlan);
+}

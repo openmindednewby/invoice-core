@@ -179,11 +179,18 @@ export type { SalaryCost } from './tax/salaryCost';
 export { highestCost } from './tax/sourcedValue';
 export type { SourcedAlternative, SourcedValue } from './tax/sourcedValue';
 export { SourceType } from './tax/SourceType';
-export { TAX_RULES_CY_2026, taxRulesFor } from './tax/taxRules';
+export { latestTaxRules, TAX_RULES_CY_2026, taxRulesFor } from './tax/taxRules';
 export type {
   CompanyChanges, ComplianceRules, CorporateRules, DividendRules, FilingRules, PayrollFund, PayrollRules,
   PersonalIncomeTaxRules, TaxBand, TaxDeadline, TaxRules, TaxSource, VatRules,
 } from './tax/taxRuleTypes';
+export { payMonths } from './payroll/payMonths';
+export type { PayMonth, PayMonthsOptions } from './payroll/payMonths';
+export { payPlanErrors } from './payroll/payPlan';
+export type { BudgetPay, GrossPay, PayPlan, PayPlanFields } from './payroll/payPlan';
+export { PAYROLL_DIR, payPlanPath, readPayPlans, savePayPlan } from './payroll/payPlanStore';
+export type { PayPlanList } from './payroll/payPlanStore';
+export { PayRole } from './payroll/PayRole';
 export { EngagementMode } from './engagement/EngagementMode';
 export { EngagementStepKey, ENGAGEMENT_STEP_ORDER } from './engagement/EngagementStepKey';
 export { StepStatus } from './engagement/StepStatus';

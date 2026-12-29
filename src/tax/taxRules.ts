@@ -27,3 +27,11 @@ const RULES_BY_YEAR: ReadonlyMap<number, TaxRules> = new Map([[TAX_RULES_CY_2026
 export function taxRulesFor(year: number): TaxRules | null {
   return RULES_BY_YEAR.get(year) ?? null;
 }
+
+/** The rule set of a year, or of the latest earlier year that has one; null when every rule set is later. */
+export function latestTaxRules(year: number, ruleSets: readonly TaxRules[] = [...RULES_BY_YEAR.values()]): TaxRules | null {
+  return ruleSets.filter((rules) => rules.taxYear <= year).reduce<TaxRules | null>(
+    (latest, rules) => (latest === null || rules.taxYear > latest.taxYear ? rules : latest),
+    null,
+  );
+}
