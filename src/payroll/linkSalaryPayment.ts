@@ -7,8 +7,7 @@ import { payMonths } from './payMonths';
 import type { PayMonth, StoredPayMonth } from './payMonths';
 import type { PayPlan } from './payPlan';
 import { readPayPlans } from './payPlanStore';
-import { contributionsCents } from './salaryMonths';
-import { SalaryPart } from './SalaryPart';
+import { partCents } from './salaryMonths';
 import { isPaymentItem, PAYROLL_LOCK, requireSalaryPayments, writeSalaryPayments } from './salaryPaymentFile';
 import { isSameLine, isSameMonth, itemsCents } from './salaryPayments';
 import type { SalaryPaymentEntry, SalaryPaymentItem, SalaryPayments } from './salaryPayments';
@@ -51,7 +50,7 @@ async function entriesInBank(storage: InvoiceStorage, entries: readonly SalaryPa
 
 function assertOpen(item: SalaryPaymentItem, month: StoredPayMonth, paidByOthers: readonly SalaryPaymentItem[]): void {
   const paidCents = itemsCents(paidByOthers.filter((other) => isSameMonth(other, item) && other.part === item.part));
-  const openCents = Math.max(0, (item.part === SalaryPart.Net ? month.netCents : contributionsCents(month)) - paidCents);
+  const openCents = Math.max(0, partCents(month, item.part) - paidCents);
   if (item.cents > openCents) {
     throw refusal('items', `pay ${String(item.cents)} cents for ${item.part} of ${item.period} for ${item.personId}, with ${String(openCents)} cents open`);
   }

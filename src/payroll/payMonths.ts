@@ -52,12 +52,14 @@ function storedOf(plan: PayPlan, storedMonths: readonly StoredPayMonth[] = []): 
 }
 
 function rulesOf(period: string, ruleSets: readonly TaxRules[] | undefined): TaxRules {
-  const year = Number(period.slice(0, YEAR_LENGTH));
-  const rules = latestTaxRules(year, ruleSets);
-  if (rules === null) {
-    throw new InvoiceError([{ path: 'firstMonth', message: `no tax rules for ${String(year)} or an earlier year` }]);
+  return rulesOfYear(Number(period.slice(0, YEAR_LENGTH)), ruleSets);
+}
+
+function assertPlan(plan: PayPlan): void {
+  const errors = payPlanErrors(plan);
+  if (errors.length > 0) {
+    throw new InvoiceError(errors);
   }
-  return rules;
 }
 
 function endOf({ lastMonth, pay }: PayPlan, through: string | undefined): string | null {
@@ -132,6 +134,15 @@ function budgetMonths(plan: PayPlan, pay: BudgetPay, end: string | null, options
   return withLastMarked(months, plan, budgetUsed);
 }
 
+/** The tax rules of a year or of the latest earlier one; throws InvoiceError when there are none. */
+export function rulesOfYear(year: number, ruleSets?: readonly TaxRules[]): TaxRules {
+  const rules = latestTaxRules(year, ruleSets);
+  if (rules === null) {
+    throw new InvoiceError([{ path: 'firstMonth', message: `no tax rules for ${String(year)} or an earlier year` }]);
+  }
+  return rules;
+}
+
 /** The gross of a normal month: typed, kept with the plan, or calculated from its budget and number of months. */
 export function fullGrossCents({ pay, firstMonth, holidayFundEnabled }: PayPlan, ruleSets?: readonly TaxRules[]): number {
   if (!('budgetCents' in pay)) {
@@ -140,12 +151,19 @@ export function fullGrossCents({ pay, firstMonth, holidayFundEnabled }: PayPlan,
   return pay.keptGrossCents ?? grossFromCostCents(rulesOf(firstMonth, ruleSets), holidayFundEnabled, pay.budgetCents, pay.months);
 }
 
+/** A month of a plan that is neither double nor the last; throws InvoiceError when the plan or the month is wrong. */
+export function normalPayMonth(plan: PayPlan, period = plan.firstMonth, ruleSets?: readonly TaxRules[]): PayMonth {
+  assertPlan(plan);
+  if (!isMonth(period)) {
+    throw new InvoiceError([{ path: 'period', message: 'must be a month as YYYY-MM' }]);
+  }
+  const month = payMonth({ ...plan, doubleMonths: [] }, rulesOf(period, ruleSets), period, fullGrossCents(plan, ruleSets));
+  return { ...month, budgetLeftCents: null, last: false };
+}
+
 /** Every month of one person's plan, in cents; a budget runs until its money is used up. Throws InvoiceError when the plan is wrong. An open typed plan needs `through`. */
 export function payMonths(plan: PayPlan, options: PayMonthsOptions = {}): PayMonth[] {
-  const errors = payPlanErrors(plan);
-  if (errors.length > 0) {
-    throw new InvoiceError(errors);
-  }
+  assertPlan(plan);
   const end = endOf(plan, options.through);
   if ('budgetCents' in plan.pay) {
     return budgetMonths(plan, plan.pay, end, options);

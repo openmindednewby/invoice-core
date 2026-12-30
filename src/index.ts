@@ -185,15 +185,19 @@ export type {
   CompanyChanges, ComplianceRules, CorporateRules, DividendRules, FilingRules, PayrollFund, PayrollRules,
   PersonalIncomeTaxRules, TaxBand, TaxDeadline, TaxRules, TaxSource, VatRules,
 } from './tax/taxRuleTypes';
-export { payMonths } from './payroll/payMonths';
+export { budgetUse } from './payroll/budgetUse';
+export type { BudgetUse } from './payroll/budgetUse';
+export { normalPayMonth, payMonths } from './payroll/payMonths';
 export type { PayMonth, PayMonthsOptions, StoredPayMonth } from './payroll/payMonths';
+export { payMonthRates } from './payroll/payRates';
+export type { PayMonthRates } from './payroll/payRates';
 export { payPlanErrors } from './payroll/payPlan';
 export type { BudgetPay, GrossPay, PayPlan, PayPlanFields } from './payroll/payPlan';
 export { withKeptGross } from './payroll/keptGross';
 export { linkSalaryPayment, unlinkSalaryPayment } from './payroll/linkSalaryPayment';
 export type { LinkSalaryOptions } from './payroll/linkSalaryPayment';
-export { contributionsCents, salaryMonths, salaryYearTotals } from './payroll/salaryMonths';
-export type { SalaryMonth, SalaryMonthsInput, SalaryYearTotals } from './payroll/salaryMonths';
+export { contributionsCents, salaryMonthAmounts, salaryMonths, salaryYearTotals } from './payroll/salaryMonths';
+export type { SalaryMonth, SalaryMonthAmounts, SalaryMonthsInput, SalaryPartAmounts, SalaryYearTotals, SalaryYearTotalsDue } from './payroll/salaryMonths';
 export { SalaryPart } from './payroll/SalaryPart';
 export { PAYROLL_DIR, readSalaryPayments, SALARY_PAYMENTS_PATH } from './payroll/salaryPaymentFile';
 export type { SalaryPaymentsRead } from './payroll/salaryPaymentFile';

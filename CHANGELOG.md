@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `savePayPlan` and `deletePayPlan` accept what the caller read (`PayPlanRead`: the plan and the stored paid months). When either changed since, nothing is written and the `InvoiceError` has the path `STALE_PAY_PLAN_PATH`. Without it nothing changes (INV-PAYROLL-1 "Employees, salaries and budgets").
+- `budgetUse` gives what is paid and left of a budget and the month it runs out; less than 1.00 left is used up.
+- `salaryMonthAmounts` gives what is paid, open and due of a month and of its net and contributions. `salaryYearTotals` also takes the months of several people, `null` for every year, and today for `dueCents`.
+- `normalPayMonth` gives a month that is neither double nor the last, also for a budget saved without its gross. `payMonthRates` gives the employee and employer rates of a month and their year.
+
 ## 0.44.0
 
 - `src/payroll` (INV-PAYROLL-1 "Employees, salaries and budgets"): `savePayPlan`, `readPayPlans` and `deletePayPlan` keep one plan per person in `payroll/`, with a typed gross or a budget and its number of months; `payPlanErrors` names each wrong field.
