@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.47.0
+
+- `PersonSalary` accepts `holidayFundGrossCents`, the part of the year's gross that has the holiday fund, for a year in which the fund starts or stops. Given, it is used instead of `holidayFundEnabled`; below 0 or above the gross, `taxReserve` refuses it on path `salaries`. The other funds stay on the whole gross. Left out, nothing changes (INV-PAYROLL-1 "Employees, salaries and budgets").
+- `taxReserve` caps the holiday fund by the year (12 monthly caps) and `payMonths` caps each month, so the two differ when a month is above the monthly cap; each month also rounds its employer share on its own.
+- `salaryCost` has the same part as an optional fourth argument.
+- `textCell` is exported: it quotes a CSV text cell and defuses a leading formula character.
+
 ## Unreleased
 
 - `savePayPlan` and `deletePayPlan` accept what the caller read (`PayPlanRead`: the plan and the stored paid months). When either changed since, nothing is written and the `InvoiceError` has the path `STALE_PAY_PLAN_PATH`. Without it nothing changes (INV-PAYROLL-1 "Employees, salaries and budgets").

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { issueCreditNote } from './creditNote';
 import { exportQuarterCsv } from './exportCsv';
+import { textCell } from './index';
 import { issueInvoice } from './issue';
 import type { InvoiceStorage } from './storage';
 import { fakePdf, makeStorage, REQUEST } from './testing/fixtures';
@@ -59,5 +60,13 @@ describe('exportQuarterCsv AC-16', () => {
     const attempt = exportQuarterCsv(storage, '2030', 5);
 
     await expect(attempt).rejects.toMatchObject({ errors: [{ path: 'quarter' }] });
+  });
+});
+
+describe('textCell', () => {
+  it.each([['=1+1', "'=1+1"], ['@name', "'@name"], ['Sample, Ltd', '"Sample, Ltd"'], ['Sample Ltd', 'Sample Ltd']])('with %s, gives the safe cell %s', (value, expected) => {
+    const cell = textCell(value);
+
+    expect(cell).toBe(expected);
   });
 });
