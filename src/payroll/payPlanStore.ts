@@ -7,6 +7,8 @@ import { paidMonthErrors, withKeptGross } from './keptGross';
 import { payPlanErrors } from './payPlan';
 import type { PayPlan } from './payPlan';
 import { damagedFile, PAYROLL_DIR, PAYROLL_LOCK, requireSalaryPayments } from './salaryPaymentFile';
+import { assertNotStale } from './stalePlan';
+import type { PayPlanRead } from './stalePlan';
 
 const JSON_SUFFIX = '.json';
 
@@ -58,12 +60,15 @@ export async function readPayPlans(storage: InvoiceStorage): Promise<PayPlanList
   };
 }
 
-/** Creates or replaces a person's pay plan and returns it as saved; refuses a wrong plan and never overwrites a damaged file. */
-export async function savePayPlan(storage: InvoiceStorage, plan: PayPlan, ruleSets?: readonly TaxRules[]): Promise<PayPlan> {
+/** Saves a person's pay plan and returns it; refuses a wrong plan, a damaged file and a person changed since `read`. */
+export async function savePayPlan(storage: InvoiceStorage, plan: PayPlan, ruleSets?: readonly TaxRules[], read?: PayPlanRead): Promise<PayPlan> {
   return storage.withLock(PAYROLL_LOCK, async () => {
     const { months } = await requireSalaryPayments(storage);
     const paidMonths = months.filter(({ personId }) => personId === plan.id);
     const isPaid = paidMonths.length > 0;
+    if (read !== undefined) {
+      assertNotStale(plan.id, read, { plan: await readSaved(storage, plan.id), paidMonths });
+    }
     if (!isPaid) {
       assertNone(payPlanErrors({ ...plan, pay: { ...plan.pay, keptGrossCents: undefined } }));
     }
@@ -74,10 +79,13 @@ export async function savePayPlan(storage: InvoiceStorage, plan: PayPlan, ruleSe
   });
 }
 
-/** Deletes a person's pay plan; refuses when a bank line is linked to one of their months. */
-export async function deletePayPlan(storage: InvoiceStorage, id: string): Promise<void> {
+/** Deletes a person's pay plan; refuses one with linked payments and one changed since `read`. */
+export async function deletePayPlan(storage: InvoiceStorage, id: string, read?: PayPlanRead): Promise<void> {
   await storage.withLock(PAYROLL_LOCK, async () => {
     const { months } = await requireSalaryPayments(storage);
+    if (read !== undefined) {
+      assertNotStale(id, read, { plan: await readSaved(storage, id), paidMonths: months });
+    }
     if (months.some(({ personId }) => personId === id)) {
       throw new InvoiceError([{ path: 'id', message: 'has linked payments; set a last month instead' }]);
     }

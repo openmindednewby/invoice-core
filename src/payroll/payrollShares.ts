@@ -12,6 +12,11 @@ export interface EmployeeShares {
   readonly gesyCents: number;
 }
 
+export interface EmployeeRates {
+  readonly employeeInsuranceRate: number;
+  readonly employeeGesyRate: number;
+}
+
 function rateUnits(fund: PayrollFund): number {
   return Math.round(highestCost(fund.rate) * RATE_UNITS);
 }
@@ -38,6 +43,10 @@ function employerFunds(rules: TaxRules, holidayFundEnabled: boolean): PayrollFun
   return Object.entries(rules.payroll.employer).filter(([key]) => holidayFundEnabled || key !== HOLIDAY_FUND).map(([, fund]) => fund);
 }
 
+function employeeFunds(rules: TaxRules, isGesy: boolean): PayrollFund[] {
+  return Object.entries(rules.payroll.employee).filter(([key]) => (key === GESY) === isGesy).map(([, fund]) => fund);
+}
+
 /** What the employer adds to one month's gross pay: the summed rate, rounded once. */
 export function employerShareCents(rules: TaxRules, holidayFundEnabled: boolean, grossCents: number): number {
   return shareCents(rules, employerFunds(rules, holidayFundEnabled), grossCents);
@@ -45,9 +54,19 @@ export function employerShareCents(rules: TaxRules, holidayFundEnabled: boolean,
 
 /** What is taken from one month's gross pay, each amount rounded on its own; no income tax. */
 export function employeeShares(rules: TaxRules, grossCents: number): EmployeeShares {
-  const funds = Object.entries(rules.payroll.employee);
-  const shareOf = (gesy: boolean): number => shareCents(rules, funds.filter(([key]) => (key === GESY) === gesy).map(([, fund]) => fund), grossCents);
+  const shareOf = (isGesy: boolean): number => shareCents(rules, employeeFunds(rules, isGesy), grossCents);
   return { insuranceCents: shareOf(false), gesyCents: shareOf(true) };
+}
+
+/** The summed rate of the employer's funds, as a fraction. */
+export function employerRate(rules: TaxRules, holidayFundEnabled: boolean): number {
+  return unitsOf(employerFunds(rules, holidayFundEnabled)) / RATE_UNITS;
+}
+
+/** The rates taken from the gross pay, as fractions. */
+export function employeeRates(rules: TaxRules): EmployeeRates {
+  const rateOf = (isGesy: boolean): number => unitsOf(employeeFunds(rules, isGesy)) / RATE_UNITS;
+  return { employeeInsuranceRate: rateOf(false), employeeGesyRate: rateOf(true) };
 }
 
 /** The gross pay a month whose cost, employer share and monthly cap included, spends an amount over a number of months. */

@@ -32,6 +32,26 @@ export interface SalaryYearTotals {
   readonly unpaidCents: number;
 }
 
+export interface SalaryYearTotalsDue extends SalaryYearTotals {
+  readonly dueCents: number;
+}
+
+export interface SalaryPartAmounts {
+  readonly amountCents: number;
+  readonly paidCents: number;
+  readonly openCents: number;
+  readonly overCents: number;
+}
+
+export interface SalaryMonthAmounts {
+  readonly net: SalaryPartAmounts;
+  readonly contributions: SalaryPartAmounts;
+  readonly paidCents: number;
+  readonly openCents: number;
+  readonly dueCents: number;
+  readonly paidShare: number;
+}
+
 type PaidAmounts = Pick<SalaryMonth, 'netPaidCents' | 'contributionsPaidCents'>;
 
 function stateOf(month: PayMonth, paid: PaidAmounts, today: string): SalaryState | null {
@@ -47,9 +67,31 @@ function stateOf(month: PayMonth, paid: PaidAmounts, today: string): SalaryState
   return today.slice(0, PERIOD_LENGTH) > month.period ? SalaryState.Due : SalaryState.Planned;
 }
 
+function partAmounts(month: SalaryMonth, part: SalaryPart): SalaryPartAmounts {
+  const amountCents = partCents(month, part);
+  const linkedCents = part === SalaryPart.Net ? month.netPaidCents : month.contributionsPaidCents;
+  const paidCents = Math.min(linkedCents, amountCents);
+  return { amountCents, paidCents, openCents: amountCents - paidCents, overCents: linkedCents - paidCents };
+}
+
 /** What is paid to the state for one month: the employee's and the employer's contributions. */
 export function contributionsCents({ costCents, netCents }: Pick<PayMonth, 'costCents' | 'netCents'>): number {
   return costCents - netCents;
+}
+
+/** What one part of a month costs. */
+export function partCents(month: Pick<PayMonth, 'costCents' | 'netCents'>, part: SalaryPart): number {
+  return part === SalaryPart.Net ? month.netCents : contributionsCents(month);
+}
+
+/** What is paid and open of a month and its parts, what is due once it has ended, and the paid share from 0 to 1. */
+export function salaryMonthAmounts(month: SalaryMonth, today: string): SalaryMonthAmounts {
+  const net = partAmounts(month, SalaryPart.Net);
+  const contributions = partAmounts(month, SalaryPart.Contributions);
+  const paidCents = net.paidCents + contributions.paidCents;
+  const openCents = net.openCents + contributions.openCents;
+  const hasEnded = today.slice(0, PERIOD_LENGTH) > month.period;
+  return { net, contributions, paidCents, openCents, dueCents: hasEnded ? openCents : 0, paidShare: month.costCents === 0 ? 0 : paidCents / month.costCents };
 }
 
 /** Every month of one person's plan with what is paid of it and its state. */
@@ -67,13 +109,16 @@ export function salaryMonths(plan: PayPlan, input: SalaryMonthsInput): SalaryMon
   });
 }
 
-/** The cost of one person in a year, split in paid and unpaid; an amount over what a month costs does not count. */
-export function salaryYearTotals(months: readonly SalaryMonth[], year: number): SalaryYearTotals {
-  const inYear = months.filter((month) => month.period.startsWith(`${String(year)}-`));
-  const costCents = inYear.reduce((sum, month) => sum + month.costCents, 0);
-  const paidCents = inYear.reduce(
-    (sum, month) => sum + Math.min(month.netPaidCents, month.netCents) + Math.min(month.contributionsPaidCents, contributionsCents(month)),
-    0,
-  );
-  return { costCents, paidCents, unpaidCents: costCents - paidCents };
+/** The cost, paid and unpaid of anyone's months in a year, null for every year; given today, also what is due. */
+export function salaryYearTotals(months: readonly SalaryMonth[], year: number | null): SalaryYearTotals;
+export function salaryYearTotals(months: readonly SalaryMonth[], year: number | null, today: string): SalaryYearTotalsDue;
+export function salaryYearTotals(months: readonly SalaryMonth[], year: number | null, today?: string): SalaryYearTotals | SalaryYearTotalsDue {
+  const inYear = months.filter((month) => year === null || month.period.startsWith(`${String(year)}-`));
+  const amounts = inYear.map((month) => salaryMonthAmounts(month, today ?? ''));
+  const totals = {
+    costCents: inYear.reduce((sum, month) => sum + month.costCents, 0),
+    paidCents: amounts.reduce((sum, month) => sum + month.paidCents, 0),
+    unpaidCents: amounts.reduce((sum, month) => sum + month.openCents, 0),
+  };
+  return today === undefined ? totals : { ...totals, dueCents: amounts.reduce((sum, month) => sum + month.dueCents, 0) };
 }
