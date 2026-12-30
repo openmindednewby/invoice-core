@@ -28,6 +28,10 @@ async function readOf(storage: InvoiceStorage): Promise<PayPlanRead> {
   return { plan: plan ?? null, paidMonths: (await readSalaryPayments(storage)).payments.months };
 }
 
+function reversed<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).reverse()) as T;
+}
+
 async function pay(storage: InvoiceStorage): Promise<void> {
   await linkSalaryPayment(storage, { ...LINE, items: [netItem(EMPLOYEE.id, '2026-09', NET_CENTS)] });
 }
@@ -88,13 +92,15 @@ describe('savePayPlan with what the caller read', () => {
     expect((await readOf(storage)).plan?.name).toBe(MINE.name);
   });
 
-  it('with the same plan read with its fields in another order, saves', async () => {
+  it('with the plan, its pay and a paid month read with their fields in another order, saves', async () => {
     const storage = await folder();
+    await pay(storage);
     const { plan, paidMonths } = await readOf(storage);
-    const reordered = Object.fromEntries(Object.entries(plan ?? {}).reverse()) as unknown as PayPlan;
+    const read = { plan: reversed({ ...(plan ?? EMPLOYEE), pay: reversed(plan?.pay ?? EMPLOYEE.pay) }), paidMonths: paidMonths.map(reversed) };
 
-    const saved = await savePayPlan(storage, MINE, undefined, { plan: reordered, paidMonths });
+    const saved = await savePayPlan(storage, MINE, undefined, read);
 
+    expect(paidMonths).toHaveLength(1);
     expect(saved.name).toBe(MINE.name);
   });
 
@@ -138,6 +144,18 @@ describe('deletePayPlan with what the caller read', () => {
 
     expect(paths).toEqual([STALE_PAY_PLAN_PATH]);
     expect(await storage.readText(payPlanPath(EMPLOYEE.id))).toBe(before);
+  });
+
+  it('with a save started just before from the same read, refuses by name and keeps the person', async () => {
+    const storage = await folder();
+    const read = await readOf(storage);
+
+    const save = savePayPlan(storage, RENAMED, undefined, read);
+    const paths = await refusedPaths(deletePayPlan(storage, EMPLOYEE.id, read));
+    await save;
+
+    expect(paths).toEqual([STALE_PAY_PLAN_PATH]);
+    expect((await readOf(storage)).plan?.name).toBe(RENAMED.name);
   });
 
   it('with nothing changed, removes the person', async () => {
