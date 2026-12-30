@@ -191,7 +191,7 @@ export { normalPayMonth, payMonths } from './payroll/payMonths';
 export type { PayMonth, PayMonthsOptions, StoredPayMonth } from './payroll/payMonths';
 export { payMonthRates } from './payroll/payRates';
 export type { PayMonthRates } from './payroll/payRates';
-export { payPlanErrors } from './payroll/payPlan';
+export { leastBudgetCents, payPlanErrors } from './payroll/payPlan';
 export type { BudgetPay, GrossPay, PayPlan, PayPlanFields } from './payroll/payPlan';
 export { withKeptGross } from './payroll/keptGross';
 export { linkSalaryPayment, unlinkSalaryPayment } from './payroll/linkSalaryPayment';

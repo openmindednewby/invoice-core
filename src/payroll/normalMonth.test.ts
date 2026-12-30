@@ -10,7 +10,7 @@ import type { PayPlan } from './payPlan';
 import { payPlanPath, readPayPlans } from './payPlanStore';
 import { payMonthRates } from './payRates';
 
-const RATES_2026 = { employeeInsuranceRate: 0.088, employeeGesyRate: 0.0265, employerRate: 0.154, rulesYear: 2026 };
+const RATES_2026 = { employeeInsuranceRate: 0.088, employeeGesyRate: 0.0265, employerRate: 0.154, holidayFundIncluded: false, rulesYear: 2026 };
 
 function rulesOf2027(): TaxRules {
   const { payroll } = TAX_RULES_CY_2026;
@@ -69,15 +69,23 @@ describe('payMonthRates', () => {
   it('with the holiday fund, adds its 8% to the employer', () => {
     const rates = payMonthRates(normalPayMonth({ ...EMPLOYEE, holidayFundEnabled: true }), true);
 
-    expect(rates).toEqual({ ...RATES_2026, employerRate: 0.234 });
+    expect(rates).toEqual({ ...RATES_2026, employerRate: 0.234, holidayFundIncluded: true });
   });
 
-  it('with a month paid before the holiday fund was turned on, gives the employer rate it was paid with', () => {
+  it('with a month paid before the holiday fund was turned on, gives the employer rate it was paid with and no fund', () => {
     const paid = normalPayMonth(EMPLOYEE);
 
     const rates = payMonthRates(paid, true);
 
-    expect(rates.employerRate).toBe(0.154);
+    expect(rates).toMatchObject({ employerRate: 0.154, holidayFundIncluded: false });
+  });
+
+  it('with a month paid before the holiday fund was turned off, says that the fund is in it', () => {
+    const paid = normalPayMonth({ ...EMPLOYEE, holidayFundEnabled: true });
+
+    const rates = payMonthRates(paid, false);
+
+    expect(rates).toMatchObject({ employerRate: 0.234, holidayFundIncluded: true });
   });
 
   it('with a 2027 month and no 2027 rules, gives the 2026 rates and names 2026', () => {

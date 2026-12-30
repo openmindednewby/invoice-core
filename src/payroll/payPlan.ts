@@ -58,7 +58,7 @@ function budgetErrors({ budgetCents, months, keptGrossCents }: Partial<Record<ke
     ];
   }
   return [
-    ...errorIf(budgetCents < months * CENTS_PER_UNIT, 'pay.budgetCents', 'is too small for one month: it leaves less than 1.00 a month'),
+    ...errorIf(budgetCents < leastBudgetCents(months), 'pay.budgetCents', 'is too small for one month: it leaves less than 1.00 a month'),
     ...errorIf(hasKeptGross && budgetCents > Number(keptGrossCents) * MAX_BUDGET_MONTHS, 'pay.budgetCents', 'pays the same gross for more than 50 years'),
   ];
 }
@@ -97,6 +97,11 @@ export function lastPlannedMonth(plan: Pick<PayPlan, 'firstMonth' | 'lastMonth' 
     return budgetEnd ?? plan.lastMonth;
   }
   return budgetEnd < plan.lastMonth ? budgetEnd : plan.lastMonth;
+}
+
+/** The smallest budget accepted for a number of months: 1.00 a month. */
+export function leastBudgetCents(months: number): number {
+  return months * CENTS_PER_UNIT;
 }
 
 /** Everything wrong with a person's pay plan, one entry per field; empty when it can be calculated and saved. */
