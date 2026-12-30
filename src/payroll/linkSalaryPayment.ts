@@ -1,5 +1,5 @@
 import type { LedgerLine, LineRef } from '../bank/bankLine';
-import { findLine } from '../bank/ledgerStore';
+import { findLine, readLedger } from '../bank/ledgerStore';
 import type { InvoiceStorage } from '../storage';
 import type { TaxRules } from '../tax/taxRuleTypes';
 import { InvoiceError } from '../types';
@@ -7,6 +7,8 @@ import { payMonths } from './payMonths';
 import type { PayMonth, StoredPayMonth } from './payMonths';
 import type { PayPlan } from './payPlan';
 import { readPayPlans } from './payPlanStore';
+import { contributionsCents } from './salaryMonths';
+import { SalaryPart } from './SalaryPart';
 import { isPaymentItem, PAYROLL_LOCK, requireSalaryPayments, writeSalaryPayments } from './salaryPaymentFile';
 import { isSameLine, isSameMonth, itemsCents } from './salaryPayments';
 import type { SalaryPaymentEntry, SalaryPaymentItem, SalaryPayments } from './salaryPayments';
@@ -41,6 +43,20 @@ function assertFits(line: LedgerLine | undefined, key: string, items: readonly S
   }
 }
 
+async function entriesInBank(storage: InvoiceStorage, entries: readonly SalaryPaymentEntry[]): Promise<SalaryPaymentEntry[]> {
+  const accounts = [...new Set(entries.map((entry) => entry.account))];
+  const lines = (await Promise.all(accounts.map((account) => readLedger(storage, account)))).flat();
+  return entries.filter((entry) => lines.some((line) => isSameLine(line, entry)));
+}
+
+function assertOpen(item: SalaryPaymentItem, month: StoredPayMonth, paidByOthers: readonly SalaryPaymentItem[]): void {
+  const paidCents = itemsCents(paidByOthers.filter((other) => isSameMonth(other, item) && other.part === item.part));
+  const openCents = Math.max(0, (item.part === SalaryPart.Net ? month.netCents : contributionsCents(month)) - paidCents);
+  if (item.cents > openCents) {
+    throw refusal('items', `pay ${String(item.cents)} cents for ${item.part} of ${item.period} for ${item.personId}, with ${String(openCents)} cents open`);
+  }
+}
+
 function toStored(personId: string, { budgetLeftCents: _budgetLeftCents, last: _last, ...amounts }: PayMonth): StoredPayMonth {
   return { ...amounts, personId };
 }
@@ -61,7 +77,7 @@ function storedMonth(item: SalaryPaymentItem, plans: readonly PayPlan[], payment
   return toStored(item.personId, month);
 }
 
-/** Links a bank line to the months it paid, added to what it already pays; the first payment of a month stores its amounts. */
+/** Links a bank line to the months it paid, added to what it already pays; the first payment of a month stores its amounts. Refuses more than what is open. */
 export function linkSalaryPayment(storage: InvoiceStorage, link: SalaryPaymentEntry, options: LinkSalaryOptions = {}): Promise<SalaryPayments> {
   return storage.withLock(PAYROLL_LOCK, async () => {
     const { account, key } = link;
@@ -72,7 +88,12 @@ export function linkSalaryPayment(storage: InvoiceStorage, link: SalaryPaymentEn
     assertItems(items);
     assertFits(await findLine(storage, link), key, items);
     const { plans } = await readPayPlans(storage);
-    const linked = link.items.map((item) => storedMonth(item, plans, payments, options));
+    const paidByOthers = (await entriesInBank(storage, others)).flatMap((entry) => entry.items);
+    const linked = link.items.map((item) => {
+      const month = storedMonth(item, plans, payments, options);
+      assertOpen(item, month, paidByOthers);
+      return month;
+    });
     const added = linked.filter((month, index) => ![...payments.months, ...linked.slice(0, index)].some((other) => isSameMonth(month, other)));
     const changed: SalaryPayments = { entries: [...others, { account, key, items }], months: [...payments.months, ...added] };
     await writeSalaryPayments(storage, changed);

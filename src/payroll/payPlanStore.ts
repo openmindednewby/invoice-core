@@ -64,7 +64,9 @@ export async function savePayPlan(storage: InvoiceStorage, plan: PayPlan, ruleSe
     const { months } = await requireSalaryPayments(storage);
     const paidMonths = months.filter(({ personId }) => personId === plan.id);
     const isPaid = paidMonths.length > 0;
-    assertNone(payPlanErrors(isPaid ? plan : { ...plan, pay: { ...plan.pay, keptGrossCents: undefined } }));
+    if (!isPaid) {
+      assertNone(payPlanErrors({ ...plan, pay: { ...plan.pay, keptGrossCents: undefined } }));
+    }
     const changed = withKeptGross(plan, await readSaved(storage, plan.id), isPaid, ruleSets);
     assertNone([...payPlanErrors(changed), ...paidMonthErrors(changed, paidMonths)]);
     await storage.replace(payPlanPath(plan.id), toJson(changed));

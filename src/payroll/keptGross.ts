@@ -7,13 +7,13 @@ import type { PayPlan } from './payPlan';
 
 /** The plan with the gross its budget pays: the saved gross once a month is paid, calculated from the budget before that. */
 export function withKeptGross(plan: PayPlan, saved: PayPlan | null, isPaid: boolean, ruleSets?: readonly TaxRules[]): PayPlan {
-  if (!('budgetCents' in plan.pay)) {
+  const pay = { ...plan.pay };
+  if (!('budgetCents' in pay)) {
     return plan;
   }
-  const { budgetCents, months } = plan.pay;
-  const unpaid: PayPlan = { ...plan, pay: { budgetCents, months } };
+  const unpaid: PayPlan = { ...plan, pay: { ...pay, keptGrossCents: undefined } };
   const keptGrossCents = fullGrossCents(isPaid && saved !== null ? saved : unpaid, ruleSets);
-  return { ...plan, pay: { budgetCents, months, keptGrossCents } };
+  return { ...plan, pay: { ...pay, keptGrossCents } };
 }
 
 /** What a changed plan breaks for the months already paid, one entry per field. */

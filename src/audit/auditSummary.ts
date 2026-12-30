@@ -1,7 +1,8 @@
-import type { LedgerLine, LineRef } from '../bank/bankLine';
+import type { LedgerLine } from '../bank/bankLine';
 import { LineKind } from '../bank/LineKind';
 import { missingProof, needsProof } from '../bank/proof';
 import { isSameLine } from '../payroll/salaryPayments';
+import type { LinkedSalaryLine } from '../payroll/salaryPayments';
 import { taxReserve } from '../tax/reserve';
 import type { TaxReserve } from '../tax/reserve';
 import type { PersonSalary } from '../tax/salariesCost';
@@ -13,8 +14,8 @@ export interface ReservePlan {
   readonly plannedSalaryCents?: number;
   /** The salaries of the year, one per person; when it holds anyone, `plannedSalaryCents` is not used. */
   readonly salaries?: readonly PersonSalary[];
-  /** Bank lines linked as salary payments; never counted as an expense, whatever their kind. */
-  readonly salaryLines?: readonly LineRef[];
+  /** Bank lines linked as salary payments; the linked cents are never an expense, the rest of the line stays one. */
+  readonly salaryLines?: readonly LinkedSalaryLine[];
 }
 
 export interface ProofCoverage {
@@ -50,10 +51,14 @@ interface MonthMoney {
   readonly expensesCents: number;
 }
 
-function moneyOf(allLines: readonly LedgerLine[], salaryLines: readonly LineRef[] = []): MonthMoney {
-  const lines = allLines.filter((line) => !salaryLines.some((salaryLine) => isSameLine(salaryLine, line)));
+function expenseCents(line: LedgerLine, salaryLines: readonly LinkedSalaryLine[]): number {
+  const linkedCents = salaryLines.find((salaryLine) => isSameLine(salaryLine, line))?.cents ?? 0;
+  return -line.amountCents - Math.min(linkedCents, Math.max(0, -line.amountCents));
+}
+
+function moneyOf(lines: readonly LedgerLine[], salaryLines: readonly LinkedSalaryLine[] = []): MonthMoney {
   const incomeCents = lines.filter((line) => line.kind === LineKind.Income).reduce((total, line) => total + line.amountCents, 0);
-  const expensesCents = lines.filter((line) => EXPENSE_KINDS.has(line.kind)).reduce((total, line) => total - line.amountCents, 0);
+  const expensesCents = lines.filter((line) => EXPENSE_KINDS.has(line.kind)).reduce((total, line) => total + expenseCents(line, salaryLines), 0);
   return { incomeCents, expensesCents };
 }
 

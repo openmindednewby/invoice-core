@@ -4,7 +4,7 @@ import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
 import type { StoredPayMonth } from './payMonths';
 import { SalaryPart } from './SalaryPart';
-import { isSameMonth } from './salaryPayments';
+import { isSameLine, isSameMonth } from './salaryPayments';
 import type { SalaryPaymentEntry, SalaryPaymentItem, SalaryPayments } from './salaryPayments';
 
 export const PAYROLL_DIR = 'payroll';
@@ -40,9 +40,13 @@ function isStoredMonth(value: unknown): value is StoredPayMonth {
     && typeof fields.double === 'boolean' && Number.isSafeInteger(fields.rulesYear);
 }
 
+function hasRepeatedLine(entries: readonly SalaryPaymentEntry[]): boolean {
+  return entries.some((entry, index) => entries.findIndex((other) => isSameLine(other, entry)) !== index);
+}
+
 function isPayments(value: unknown): value is SalaryPayments {
   const { entries, months } = fieldsOf<SalaryPayments>(value);
-  return Array.isArray(entries) && Array.isArray(months) && entries.every(isEntry) && months.every(isStoredMonth)
+  return Array.isArray(entries) && Array.isArray(months) && entries.every(isEntry) && !hasRepeatedLine(entries) && months.every(isStoredMonth)
     && entries.every(({ items }) => items.every((item) => months.some((month) => isSameMonth(month, item))));
 }
 

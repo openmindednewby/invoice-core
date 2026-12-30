@@ -23,6 +23,7 @@ export interface SalarySuggestion {
   readonly choices: readonly (readonly SalaryPaymentItem[])[];
 }
 
+const PERIOD_LENGTH = 7;
 const PART_OF_KIND: ReadonlyMap<LineKind, SalaryPart> = new Map([
   [LineKind.Salary, SalaryPart.Net],
   [LineKind.TaxPayment, SalaryPart.Contributions],
@@ -48,12 +49,13 @@ function everyoneChoices(open: readonly SalaryPaymentItem[], cents: number): Sal
 
 function choicesFor(line: LedgerLine, open: readonly SalaryPaymentItem[]): SalaryPaymentItem[][] {
   const part = PART_OF_KIND.get(line.kind);
-  const ofPart = open.filter((item) => item.part === part);
+  const lineMonth = line.date.slice(0, PERIOD_LENGTH);
+  const ofPart = open.filter((item) => item.part === part && item.period <= lineMonth);
   const cents = -line.amountCents;
   return [...onePersonChoices(ofPart, cents), ...(part === SalaryPart.Contributions ? everyoneChoices(ofPart, cents) : [])];
 }
 
-/** The months each unlinked salary or tax payment line may have paid, oldest line and oldest open month first. */
+/** The months each unlinked salary or tax payment line may have paid, oldest line and oldest open month first; never a month that starts after the line. */
 export function salarySuggestions({ people, lines, payments }: SalarySuggestionsInput): SalarySuggestion[] {
   const unlinked = lines.filter((line) => !payments.entries.some((entry) => isSameLine(entry, line)));
   let open = people.flatMap(openItems).sort((a, b) => a.period.localeCompare(b.period));

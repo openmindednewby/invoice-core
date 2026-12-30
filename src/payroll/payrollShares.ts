@@ -16,8 +16,16 @@ function rateUnits(fund: PayrollFund): number {
   return Math.round(highestCost(fund.rate) * RATE_UNITS);
 }
 
+function unitsOf(funds: readonly PayrollFund[]): number {
+  return funds.reduce((sum, fund) => sum + rateUnits(fund), 0);
+}
+
+function isCapped(fund: PayrollFund): boolean {
+  return fund.cap.value === PayCap.InsurableEarnings;
+}
+
 function insurableCents(rules: TaxRules, fund: PayrollFund, grossCents: number): number {
-  return fund.cap.value === PayCap.InsurableEarnings
+  return isCapped(fund)
     ? Math.min(grossCents, rules.payroll.maxInsurableEarningsPerMonthEur.value * CENTS_PER_UNIT)
     : grossCents;
 }
@@ -42,8 +50,12 @@ export function employeeShares(rules: TaxRules, grossCents: number): EmployeeSha
   return { insuranceCents: shareOf(false), gesyCents: shareOf(true) };
 }
 
-/** The gross pay a month whose cost, employer share included, spends an amount over a number of months. */
+/** The gross pay a month whose cost, employer share and monthly cap included, spends an amount over a number of months. */
 export function grossFromCostCents(rules: TaxRules, holidayFundEnabled: boolean, costCents: number, months = 1): number {
-  const units = employerFunds(rules, holidayFundEnabled).reduce((sum, fund) => sum + rateUnits(fund), RATE_UNITS);
-  return Math.round((costCents * RATE_UNITS) / (units * months));
+  const funds = employerFunds(rules, holidayFundEnabled);
+  const capCents = rules.payroll.maxInsurableEarningsPerMonthEur.value * CENTS_PER_UNIT;
+  const cappedUnits = unitsOf(funds.filter(isCapped));
+  const units = RATE_UNITS + unitsOf(funds);
+  const uncappedGross = (costCents * RATE_UNITS) / (units * months);
+  return Math.round(uncappedGross <= capCents ? uncappedGross : (costCents * RATE_UNITS - cappedUnits * capCents * months) / ((units - cappedUnits) * months));
 }

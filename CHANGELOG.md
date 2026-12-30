@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.44.0
+
+- `src/payroll` (INV-PAYROLL-1 "Employees, salaries and budgets"): `savePayPlan`, `readPayPlans` and `deletePayPlan` keep one plan per person in `payroll/`, with a typed gross or a budget and its number of months; `payPlanErrors` names each wrong field.
+- `payMonths` calculates gross, contributions, net and employer cost of every month in cents, with double months and the monthly insurable cap. A budget runs until its money is used up. It holds no income tax.
+- A paid month keeps its amounts and the plan keeps its gross (`withKeptGross`): a changed budget moves the last month. Before any payment the gross follows the budget. A person with linked payments cannot be deleted.
+- `linkSalaryPayment` and `unlinkSalaryPayment` link bank lines to the net or the contributions of a month, in `payroll/payments/payments.json`; `readSalaryPayments` reports a damaged file. A link above the bank line, or above what is still open for the month, is refused.
+- `salaryMonths` gives each month its state (planned, due, part paid, paid) and names linked bank lines that are gone; `salaryYearTotals` splits the cost of a year in paid and unpaid.
+- `salarySuggestions` matches salary and tax payment lines to open months that started on or before the line; more than one choice is a question.
+- `auditSummary` and `taxReserve` accept `salaries`, each person taxed and capped alone. `auditSummary` also accepts `salaryLines` (from `linkedSalaryLines`): the linked cents are not an expense, the rest of the line is. Without them the results are unchanged.
+- `salaryCost` has an optional third argument to leave out the holiday fund.
+
 ## 0.43.1
 
 - A bank import no longer stores one payment twice when two statement files space its text differently (`Auth 378036`, `Auth378036`); date, amount, balance and reference must still match (INV-COSTSUM-1 "Total expenses for the accountant").

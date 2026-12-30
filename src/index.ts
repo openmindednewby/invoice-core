@@ -197,7 +197,8 @@ export type { SalaryMonth, SalaryMonthsInput, SalaryYearTotals } from './payroll
 export { SalaryPart } from './payroll/SalaryPart';
 export { PAYROLL_DIR, readSalaryPayments, SALARY_PAYMENTS_PATH } from './payroll/salaryPaymentFile';
 export type { SalaryPaymentsRead } from './payroll/salaryPaymentFile';
-export type { SalaryPaymentEntry, SalaryPaymentItem, SalaryPayments } from './payroll/salaryPayments';
+export { linkedSalaryLines } from './payroll/salaryPayments';
+export type { LinkedSalaryLine, SalaryPaymentEntry, SalaryPaymentItem, SalaryPayments } from './payroll/salaryPayments';
 export { SalaryState } from './payroll/SalaryState';
 export { salarySuggestions } from './payroll/salarySuggestions';
 export type { PersonSalaryMonths, SalarySuggestion, SalarySuggestionsInput } from './payroll/salarySuggestions';
