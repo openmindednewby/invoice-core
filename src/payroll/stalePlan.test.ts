@@ -149,6 +149,17 @@ describe('deletePayPlan with what the caller read', () => {
     expect(await storage.readText(payPlanPath(EMPLOYEE.id))).toBeNull();
   });
 
+  it('with a month of someone else paid meanwhile, removes the person', async () => {
+    const storage = await folder();
+    const read = await readOf(storage);
+    await savePayPlan(storage, { ...EMPLOYEE, id: 'employee-b', firstMonth: '2026-10' });
+    await linkSalaryPayment(storage, { ...LINE, items: [netItem('employee-b', '2026-10', NET_CENTS)] });
+
+    await deletePayPlan(storage, EMPLOYEE.id, read);
+
+    expect(await storage.readText(payPlanPath(EMPLOYEE.id))).toBeNull();
+  });
+
   it('with a paid month and nothing changed, still refuses because of the payment', async () => {
     const storage = await folder();
     await pay(storage);

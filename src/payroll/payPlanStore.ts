@@ -60,7 +60,7 @@ export async function readPayPlans(storage: InvoiceStorage): Promise<PayPlanList
   };
 }
 
-/** Creates or replaces a person's pay plan and returns it as saved; refuses a wrong plan, a damaged file and, given `read`, a person changed since that read. */
+/** Saves a person's pay plan and returns it; refuses a wrong plan, a damaged file and a person changed since `read`. */
 export async function savePayPlan(storage: InvoiceStorage, plan: PayPlan, ruleSets?: readonly TaxRules[], read?: PayPlanRead): Promise<PayPlan> {
   return storage.withLock(PAYROLL_LOCK, async () => {
     const { months } = await requireSalaryPayments(storage);
@@ -79,7 +79,7 @@ export async function savePayPlan(storage: InvoiceStorage, plan: PayPlan, ruleSe
   });
 }
 
-/** Deletes a person's pay plan; refuses when a bank line is linked to one of their months and, given `read`, when they changed since that read. */
+/** Deletes a person's pay plan; refuses one with linked payments and one changed since `read`. */
 export async function deletePayPlan(storage: InvoiceStorage, id: string, read?: PayPlanRead): Promise<void> {
   await storage.withLock(PAYROLL_LOCK, async () => {
     const { months } = await requireSalaryPayments(storage);
