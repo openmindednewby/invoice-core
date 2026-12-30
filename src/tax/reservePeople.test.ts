@@ -77,16 +77,24 @@ describe('auditSummary with people', () => {
     const paid = auditLine({ date: '2026-02-01', kind, amountCents: -1500 * EUR });
     const salaries = [DIRECTOR];
 
-    const summary = auditSummary([INCOME, paid], 2026, { salaries, salaryLines: [paid] });
+    const summary = auditSummary([INCOME, paid], 2026, { salaries, salaryLines: [{ ...paid, cents: 1500 * EUR }] });
 
     expect(summary.reserve?.safeToSpendCents).toBe((100000 - 20000 - 4680 - 11298) * EUR);
     expect(summary.months.map((month) => month.expensesCents)).toEqual(Array.from({ length: 12 }, () => 0));
   });
 
+  it('with 1,534.66 of a 5,000.00 expense line linked, keeps the other 3,465.34 as an expense', () => {
+    const expense = auditLine({ date: '2026-02-01', kind: LineKind.Expense, amountCents: -500000 });
+
+    const summary = auditSummary([INCOME, expense], 2026, { salaryLines: [{ account: expense.account, key: expense.key, cents: 153466 }] });
+
+    expect([summary.months[1]?.expensesCents, summary.reserve?.taxableProfitCents]).toEqual([346534, 100000 * EUR - 346534]);
+  });
+
   it('with an expense that has the key of a salary line in another account, still counts it', () => {
     const expense = auditLine({ date: '2026-02-01', kind: LineKind.Expense, amountCents: -1500 * EUR });
 
-    const summary = auditSummary([INCOME, expense], 2026, { salaryLines: [{ account: 'OTHER', key: expense.key }] });
+    const summary = auditSummary([INCOME, expense], 2026, { salaryLines: [{ account: 'OTHER', key: expense.key, cents: 1500 * EUR }] });
 
     expect(summary.months[1]?.expensesCents).toBe(1500 * EUR);
   });

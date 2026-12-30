@@ -139,6 +139,20 @@ describe('payMonths', () => {
       .toEqual({ employer: 109291, insurance: 50530, gesy: 26500 });
   });
 
+  it.each([
+    ['84,000.00', 8400000, 609827],
+    ['240,000.00', 24000000, 1849103],
+  ])('with a budget of %s over 12 months, above the insurable cap, pays 12 months and uses the money up', (_case, budgetCents, grossCents) => {
+    const plan: PayPlan = { ...EMPLOYEE, doubleMonths: [], pay: { budgetCents, months: 12 } };
+
+    const months = payMonths(plan);
+
+    expect(months.filter((month) => month.grossCents > 0)).toHaveLength(12);
+    expect(months).toHaveLength(12);
+    expect(months[0]?.grossCents).toBe(grossCents);
+    expect(Math.abs(months[11]?.budgetLeftCents ?? Infinity)).toBeLessThan(100);
+  });
+
   it('with an exact half cent of employer cost, rounds it up', () => {
     const plan: PayPlan = { ...DIRECTOR, pay: { grossCents: 100250 } };
 

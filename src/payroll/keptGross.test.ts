@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createMemoryStorage } from '../memoryStorage';
 import type { InvoiceStorage } from '../storage';
-import { bankLine, DIRECTOR, EMPLOYEE, NET_CENTS, netItem, storeLines } from '../testing/payrollFixtures';
+import { bankLine, DIRECTOR, DIRECTOR_NET_CENTS, EMPLOYEE, NET_CENTS, netItem, storeLines } from '../testing/payrollFixtures';
 import { linkSalaryPayment } from './linkSalaryPayment';
 import { payMonths } from './payMonths';
 import type { PayMonth } from './payMonths';
@@ -51,6 +51,25 @@ describe('savePayPlan with paid months', () => {
     const saved = await savePayPlan(storage, RAISED);
 
     expect(saved.pay).toEqual({ budgetCents: 2900000, months: 12, keptGrossCents: 209417 });
+  });
+
+  it('with a month paid and more budget, accepts a double month after the old end', async () => {
+    const storage = await folderWithPaidMonths(['2026-09']);
+
+    const saved = await savePayPlan(storage, { ...EMPLOYEE, pay: { budgetCents: 4000000, months: 12 }, doubleMonths: ['2026-12', '2027-09'] });
+
+    expect(saved).toMatchObject({ pay: { keptGrossCents: 173310 }, doubleMonths: ['2026-12', '2027-09'] });
+  });
+
+  it('with a typed gross changed to a budget after a month is paid, keeps the typed gross', async () => {
+    const storage = createMemoryStorage();
+    await savePayPlan(storage, { ...DIRECTOR, lastMonth: null });
+    await storeLines(storage, [bankLine('net', -DIRECTOR_NET_CENTS)]);
+    await linkSalaryPayment(storage, { account: 'SAMPLE-ACCOUNT', key: 'net', items: [netItem(DIRECTOR.id, '2026-09', DIRECTOR_NET_CENTS)] });
+
+    const saved = await savePayPlan(storage, { ...DIRECTOR, lastMonth: null, pay: { budgetCents: 2400000, months: 12 } });
+
+    expect(saved.pay).toEqual({ budgetCents: 2400000, months: 12, keptGrossCents: 200000 });
   });
 
   it('with a gross sent along and no month paid, ignores it and calculates', async () => {

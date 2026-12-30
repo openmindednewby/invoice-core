@@ -4,8 +4,10 @@ import { createMemoryStorage } from '../memoryStorage';
 import type { InvoiceStorage } from '../storage';
 import { ACCOUNT, bankLine, DIRECTOR, DIRECTOR_NET_CENTS, EMPLOYEE, NET_CENTS, netItem, storeLines } from '../testing/payrollFixtures';
 import { linkSalaryPayment, unlinkSalaryPayment } from './linkSalaryPayment';
+import { payMonths } from './payMonths';
 import { readPayPlans, savePayPlan } from './payPlanStore';
 import { readSalaryPayments, SALARY_PAYMENTS_PATH } from './salaryPaymentFile';
+import { linkedSalaryLines } from './salaryPayments';
 
 const SEPTEMBER = netItem(EMPLOYEE.id, '2026-09', NET_CENTS);
 const OCTOBER = netItem(EMPLOYEE.id, '2026-10', NET_CENTS);
@@ -73,6 +75,40 @@ describe('linkSalaryPayment', () => {
     expect(await storage.readText(SALARY_PAYMENTS_PATH)).toBeNull();
   });
 
+  it('with one cent more than the net of the month, refuses and says how much is open', async () => {
+    const link = { ...TWO_NETS, items: [{ ...SEPTEMBER, cents: NET_CENTS + 1 }] };
+
+    const act = linkSalaryPayment(storage, link);
+
+    await expect(act).rejects.toThrow(/items: .*2026-09.*153466 cents open/);
+  });
+
+  it('with part of the net paid by another bank line, refuses more than the rest', async () => {
+    await linkSalaryPayment(storage, { ...TWO_NETS, items: [{ ...SEPTEMBER, cents: 100 }] });
+
+    const act = linkSalaryPayment(storage, { ...PEOPLE, items: [{ ...SEPTEMBER, cents: NET_CENTS - 99 }] });
+
+    await expect(act).rejects.toThrow(/items: .*153366 cents open/);
+    expect((await readSalaryPayments(storage)).payments.entries).toHaveLength(1);
+  });
+
+  it('with part of the net paid by another bank line, accepts exactly the rest', async () => {
+    await linkSalaryPayment(storage, { ...TWO_NETS, items: [{ ...SEPTEMBER, cents: 100 }] });
+
+    const payments = await linkSalaryPayment(storage, { ...PEOPLE, items: [{ ...SEPTEMBER, cents: NET_CENTS - 100 }] });
+
+    expect(payments.entries).toHaveLength(2);
+  });
+
+  it('with the bank line of the first link gone, accepts the full net from another line', async () => {
+    await linkSalaryPayment(storage, { ...TWO_NETS, items: [SEPTEMBER] });
+    await storeLines(storage, [bankLine('people', -(NET_CENTS + DIRECTOR_NET_CENTS))]);
+
+    const payments = await linkSalaryPayment(storage, { ...PEOPLE, items: [SEPTEMBER] });
+
+    expect(payments.entries.map((entry) => entry.key)).toEqual(['two', 'people']);
+  });
+
   it('with two links at the same time, keeps both', async () => {
     const links = [{ ...TWO_NETS, items: [SEPTEMBER] }, { ...PEOPLE, items: [DIRECTOR_SEPTEMBER] }];
 
@@ -87,6 +123,16 @@ describe('linkSalaryPayment', () => {
     const list = await readPayPlans(storage);
 
     expect({ ids: list.plans.map((plan) => plan.id).sort(), broken: list.broken }).toEqual({ ids: ['director', 'employee-a'], broken: [] });
+  });
+});
+
+describe('linkedSalaryLines', () => {
+  it('with one transfer for two people, gives the line once with the sum of both', async () => {
+    const payments = await linkSalaryPayment(storage, { ...PEOPLE, items: [SEPTEMBER, DIRECTOR_SEPTEMBER] });
+
+    const lines = linkedSalaryLines(payments);
+
+    expect(lines).toEqual([{ ...PEOPLE, cents: NET_CENTS + DIRECTOR_NET_CENTS }]);
   });
 });
 
@@ -123,6 +169,9 @@ describe('readSalaryPayments', () => {
     ['without its lists', '{}'],
     ['with an unknown part', JSON.stringify({ entries: [{ ...TWO_NETS, items: [{ ...SEPTEMBER, part: 'tip' }] }], months: [] })],
     ['without the amounts of a linked month', JSON.stringify({ entries: [{ ...TWO_NETS, items: [SEPTEMBER] }], months: [] })],
+    ['with the same bank line two times', JSON.stringify({
+      entries: [{ ...TWO_NETS, items: [SEPTEMBER] }, { ...TWO_NETS, items: [SEPTEMBER] }], months: payMonths(EMPLOYEE).slice(0, 1).map((month) => ({ ...month, personId: EMPLOYEE.id })),
+    })],
   ])('with a file %s, reports it and a link does not overwrite it', async (_case, text) => {
     await storage.replace(SALARY_PAYMENTS_PATH, text);
 

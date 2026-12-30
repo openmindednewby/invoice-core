@@ -71,6 +71,17 @@ describe('salarySuggestions', () => {
   });
 
   it.each([
+    ['the day before the month starts', '2026-08-31', []],
+    ['the day the month starts', '2026-09-01', ['2026-09']],
+  ])('with a line dated %s, suggests only a month that has started', (_case, date, periods) => {
+    const lines = [bankLine('a', -NET_CENTS, LineKind.Salary, date)];
+
+    const suggestions = suggest([EMPLOYEE], lines);
+
+    expect(suggestions.flatMap(({ choices }) => choices.flat()).map((item) => item.period)).toEqual(periods);
+  });
+
+  it.each([
     ['one cent less than the net', bankLine('a', -NET_CENTS + 1)],
     ['the net as an expense', bankLine('a', -NET_CENTS, LineKind.Expense)],
     ['the net as a tax payment', bankLine('a', -NET_CENTS, LineKind.TaxPayment)],
