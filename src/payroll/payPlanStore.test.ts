@@ -21,13 +21,13 @@ const DAMAGED = [
 ];
 
 describe('savePayPlan', () => {
-  it('with two plans, reads both back the same, earliest first month first', async () => {
+  it('with two plans, reads both back, the budget with its gross, earliest first month first', async () => {
     const storage = createMemoryStorage();
 
     await savePayPlan(storage, EMPLOYEE);
     await savePayPlan(storage, DIRECTOR);
 
-    expect(await readPayPlans(storage)).toEqual({ plans: [DIRECTOR, EMPLOYEE], broken: [] });
+    expect(await readPayPlans(storage)).toEqual({ plans: [DIRECTOR, { ...EMPLOYEE, pay: { ...EMPLOYEE.pay, keptGrossCents: 173310 } }], broken: [] });
   });
 
   it('with a changed plan, replaces the saved one', async () => {
