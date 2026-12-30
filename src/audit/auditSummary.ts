@@ -1,14 +1,20 @@
-import type { LedgerLine } from '../bank/bankLine';
+import type { LedgerLine, LineRef } from '../bank/bankLine';
 import { LineKind } from '../bank/LineKind';
 import { missingProof, needsProof } from '../bank/proof';
+import { isSameLine } from '../payroll/salaryPayments';
 import { taxReserve } from '../tax/reserve';
 import type { TaxReserve } from '../tax/reserve';
+import type { PersonSalary } from '../tax/salariesCost';
 import { totalsByCategory, totalsByKind, totalsByMethod } from './auditTotals';
 import type { CategoryTotal, KindTotal, MethodTotal } from './auditTotals';
 
 export interface ReservePlan {
   readonly plannedDividendsCents?: number;
   readonly plannedSalaryCents?: number;
+  /** The salaries of the year, one per person; when it holds anyone, `plannedSalaryCents` is not used. */
+  readonly salaries?: readonly PersonSalary[];
+  /** Bank lines linked as salary payments; never counted as an expense, whatever their kind. */
+  readonly salaryLines?: readonly LineRef[];
 }
 
 export interface ProofCoverage {
@@ -44,7 +50,8 @@ interface MonthMoney {
   readonly expensesCents: number;
 }
 
-function moneyOf(lines: readonly LedgerLine[]): MonthMoney {
+function moneyOf(allLines: readonly LedgerLine[], salaryLines: readonly LineRef[] = []): MonthMoney {
+  const lines = allLines.filter((line) => !salaryLines.some((salaryLine) => isSameLine(salaryLine, line)));
   const incomeCents = lines.filter((line) => line.kind === LineKind.Income).reduce((total, line) => total + line.amountCents, 0);
   const expensesCents = lines.filter((line) => EXPENSE_KINDS.has(line.kind)).reduce((total, line) => total - line.amountCents, 0);
   return { incomeCents, expensesCents };
@@ -56,18 +63,19 @@ function proofOf(lines: LedgerLine[], month: string): ProofCoverage {
   return { neededCount, provenCount: neededCount - missing.length, missing };
 }
 
-function monthsOf(lines: LedgerLine[], year: number, plan: ReservePlan): AuditMonth[] {
+function monthsOf(lines: LedgerLine[], year: number, { salaryLines, ...plan }: ReservePlan): AuditMonth[] {
   return Array.from({ length: MONTHS_IN_YEAR }, (_, index) => {
     const month = `${String(year)}-${String(index + 1).padStart(MONTH_DIGITS, '0')}`;
     const inMonth = lines.filter((line) => line.date.startsWith(`${month}-`));
-    const toDate = moneyOf(lines.filter((line) => line.date.slice(0, month.length) <= month));
+    const toDate = moneyOf(lines.filter((line) => line.date.slice(0, month.length) <= month), salaryLines);
     const reserveToDate = taxReserve({ year, ...toDate, ...plan });
-    return { month, ...moneyOf(inMonth), reserveToDateCents: reserveToDate === null ? null : reserveToDate.reserveCents, proof: proofOf(inMonth, month) };
+    return { month, ...moneyOf(inMonth, salaryLines), reserveToDateCents: reserveToDate === null ? null : reserveToDate.reserveCents, proof: proofOf(inMonth, month) };
   });
 }
 
 /** One year's audit numbers from ledger lines: months, totals by kind, category and payment method, and the reserve. */
 export function auditSummary(lines: readonly LedgerLine[], year: number, plan: ReservePlan = {}): AuditSummary {
+  const { salaryLines, ...planned } = plan;
   const yearLines = lines.filter((line) => line.date.startsWith(`${String(year)}-`));
   return {
     year,
@@ -76,6 +84,6 @@ export function auditSummary(lines: readonly LedgerLine[], year: number, plan: R
     byKind: totalsByKind(yearLines),
     byCategory: totalsByCategory(yearLines),
     byMethod: totalsByMethod(yearLines),
-    reserve: taxReserve({ year, ...moneyOf(yearLines), ...plan }),
+    reserve: taxReserve({ year, ...moneyOf(yearLines, salaryLines), ...planned }),
   };
 }

@@ -1,11 +1,11 @@
 import { CENTS_PER_UNIT } from '../bank/cents';
 import { isMonth } from '../expenses/recurringPeriods';
-import { addMonthsToPeriod, monthsBetween } from '../recurring/recurringPeriod';
+import { addMonthsToPeriod } from '../recurring/recurringPeriod';
 import { latestTaxRules } from '../tax/taxRules';
 import type { TaxRules } from '../tax/taxRuleTypes';
 import { InvoiceError } from '../types';
-import { lastPlannedMonth, payPlanErrors } from './payPlan';
-import type { PayPlan } from './payPlan';
+import { payPlanErrors } from './payPlan';
+import type { BudgetPay, PayPlan } from './payPlan';
 import { employeeShares, employerShareCents, grossFromCostCents } from './payrollShares';
 
 const YEAR_LENGTH = 4;
@@ -25,14 +25,30 @@ export interface PayMonth {
   readonly rulesYear: number;
 }
 
+/** The amounts of a month kept at its first payment; later changes of the plan do not touch them. */
+export interface StoredPayMonth extends Omit<PayMonth, 'budgetLeftCents' | 'last'> {
+  readonly personId: string;
+}
+
 export interface PayMonthsOptions {
   readonly through?: string;
+  /** The stored months of anyone; only those of the plan's person are used. */
+  readonly storedMonths?: readonly StoredPayMonth[];
   readonly ruleSets?: readonly TaxRules[];
 }
 
 interface MonthGross {
   readonly grossCents: number;
   readonly last: boolean;
+}
+
+type PaidAmounts = Omit<PayMonth, 'budgetLeftCents' | 'last'>;
+
+const NO_PAY: MonthGross = { grossCents: 0, last: false };
+
+function storedOf(plan: PayPlan, storedMonths: readonly StoredPayMonth[] = []): ReadonlyMap<string, PaidAmounts> {
+  const own = storedMonths.filter((month) => month.personId === plan.id);
+  return new Map(own.map(({ personId: _personId, ...month }) => [month.period, month]));
 }
 
 function rulesOf(period: string, ruleSets: readonly TaxRules[] | undefined): TaxRules {
@@ -44,21 +60,19 @@ function rulesOf(period: string, ruleSets: readonly TaxRules[] | undefined): Tax
   return rules;
 }
 
-function periodsOf(plan: PayPlan, through: string | undefined): string[] {
+function endOf({ lastMonth, pay }: PayPlan, through: string | undefined): string | null {
   if (through !== undefined && !isMonth(through)) {
     throw new InvoiceError([{ path: 'through', message: 'must be a month as YYYY-MM' }]);
   }
-  const planned = lastPlannedMonth(plan) ?? through;
-  if (planned === undefined) {
+  if (lastMonth === null && through === undefined && !('budgetCents' in pay)) {
     throw new InvoiceError([{ path: 'lastMonth', message: 'is required to calculate a plan that stays open' }]);
   }
-  const end = through !== undefined && through < planned ? through : planned;
-  return Array.from({ length: Math.max(0, monthsBetween(plan.firstMonth, end) + 1) }, (_, index) => addMonthsToPeriod(plan.firstMonth, index));
+  return through !== undefined && (lastMonth === null || through < lastMonth) ? through : lastMonth;
 }
 
-function monthGross(plan: PayPlan, rules: TaxRules, fullCents: number, leftCents: number | null): MonthGross {
-  if (leftCents === null) {
-    return { grossCents: fullCents, last: false };
+function monthGross(plan: PayPlan, rules: TaxRules, fullCents: number, leftCents: number): MonthGross {
+  if (leftCents < CENTS_PER_UNIT) {
+    return { grossCents: 0, last: true };
   }
   const costCents = fullCents + employerShareCents(rules, plan.holidayFundEnabled, fullCents);
   return leftCents - costCents < CENTS_PER_UNIT
@@ -66,38 +80,75 @@ function monthGross(plan: PayPlan, rules: TaxRules, fullCents: number, leftCents
     : { grossCents: fullCents, last: false };
 }
 
-function payMonth(plan: PayPlan, rules: TaxRules, period: string, gross: MonthGross): Omit<PayMonth, 'budgetLeftCents'> {
-  const { grossCents } = gross;
+function payMonth(plan: PayPlan, rules: TaxRules, period: string, grossCents: number): PaidAmounts {
   const { insuranceCents, gesyCents } = employeeShares(rules, grossCents);
   const employerCents = employerShareCents(rules, plan.holidayFundEnabled, grossCents);
   return {
     period, grossCents, employeeInsuranceCents: insuranceCents, employeeGesyCents: gesyCents,
     netCents: grossCents - insuranceCents - gesyCents, employerCents, costCents: grossCents + employerCents,
     double: grossCents > 0 && plan.doubleMonths.includes(period),
-    last: gross.last || (grossCents > 0 && period === plan.lastMonth),
     rulesYear: rules.taxYear,
   };
 }
 
-/** Every month of one person's plan, in cents; throws InvoiceError when the plan is wrong. An open plan needs `through`. */
+function withLastMarked(months: readonly Omit<PayMonth, 'last'>[], plan: PayPlan, budgetUsed: boolean): PayMonth[] {
+  const paying = months.filter((month) => month.grossCents > 0);
+  const final = paying[paying.length - 1];
+  return months.map((month) => ({ ...month, last: month === final && (budgetUsed || month.period === plan.lastMonth) }));
+}
+
+function grossMonths(plan: PayPlan, end: string, options: PayMonthsOptions): PayMonth[] {
+  const fullCents = fullGrossCents(plan, options.ruleSets);
+  const stored = storedOf(plan, options.storedMonths);
+  const months: Omit<PayMonth, 'last'>[] = [];
+  for (let period = plan.firstMonth; period <= end; period = addMonthsToPeriod(period, 1)) {
+    const grossCents = plan.doubleMonths.includes(period) ? fullCents * DOUBLE : fullCents;
+    const month = stored.get(period) ?? payMonth(plan, rulesOf(period, options.ruleSets), period, grossCents);
+    months.push({ ...month, budgetLeftCents: null });
+  }
+  return withLastMarked(months, plan, false);
+}
+
+function budgetMonths(plan: PayPlan, pay: BudgetPay, end: string | null, options: PayMonthsOptions): PayMonth[] {
+  const fullCents = fullGrossCents(plan, options.ruleSets);
+  const stored = storedOf(plan, options.storedMonths);
+  const lastStored = [...stored.keys()].reduce((latest, period) => (period > latest ? period : latest), '');
+  const months: Omit<PayMonth, 'last'>[] = [];
+  let leftCents = pay.budgetCents;
+  let laterStoredCents = [...stored.values()].reduce((sum, month) => sum + month.costCents, 0);
+  let budgetUsed = false;
+  const isCovered = (period: string): boolean => months.length < pay.months || !budgetUsed || period <= lastStored;
+  for (let period = plan.firstMonth; (end === null || period <= end) && isCovered(period); period = addMonthsToPeriod(period, 1)) {
+    const kept = stored.get(period);
+    const rules = rulesOf(period, options.ruleSets);
+    const grossCents = plan.doubleMonths.includes(period) ? fullCents * DOUBLE : fullCents;
+    const gross: MonthGross = budgetUsed ? NO_PAY : monthGross(plan, rules, grossCents, leftCents - laterStoredCents);
+    const month = kept ?? payMonth(plan, rules, period, gross.grossCents);
+    laterStoredCents -= kept?.costCents ?? 0;
+    leftCents -= month.costCents;
+    budgetUsed = budgetUsed || (kept === undefined && gross.last) || leftCents - laterStoredCents < CENTS_PER_UNIT;
+    months.push({ ...month, budgetLeftCents: leftCents });
+  }
+  return withLastMarked(months, plan, budgetUsed);
+}
+
+/** The gross of a normal month: typed, kept with the plan, or calculated from its budget and number of months. */
+export function fullGrossCents({ pay, firstMonth, holidayFundEnabled }: PayPlan, ruleSets?: readonly TaxRules[]): number {
+  if (!('budgetCents' in pay)) {
+    return pay.grossCents;
+  }
+  return pay.keptGrossCents ?? grossFromCostCents(rulesOf(firstMonth, ruleSets), holidayFundEnabled, pay.budgetCents, pay.months);
+}
+
+/** Every month of one person's plan, in cents; a budget runs until its money is used up. Throws InvoiceError when the plan is wrong. An open typed plan needs `through`. */
 export function payMonths(plan: PayPlan, options: PayMonthsOptions = {}): PayMonth[] {
   const errors = payPlanErrors(plan);
   if (errors.length > 0) {
     throw new InvoiceError(errors);
   }
-  const { pay, firstMonth, doubleMonths, holidayFundEnabled } = plan;
-  const baseCents = 'budgetCents' in pay
-    ? grossFromCostCents(rulesOf(firstMonth, options.ruleSets), holidayFundEnabled, pay.budgetCents, pay.months)
-    : pay.grossCents;
-  let leftCents = 'budgetCents' in pay ? pay.budgetCents : null;
-  let budgetUsed = false;
-  return periodsOf(plan, options.through).map((period) => {
-    const rules = rulesOf(period, options.ruleSets);
-    const fullCents = doubleMonths.includes(period) ? baseCents * DOUBLE : baseCents;
-    const gross = budgetUsed ? { grossCents: 0, last: false } : monthGross(plan, rules, fullCents, leftCents);
-    const month = payMonth(plan, rules, period, gross);
-    leftCents = leftCents === null ? null : leftCents - month.costCents;
-    budgetUsed = budgetUsed || gross.last;
-    return { ...month, budgetLeftCents: leftCents };
-  });
+  const end = endOf(plan, options.through);
+  if ('budgetCents' in plan.pay) {
+    return budgetMonths(plan, plan.pay, end, options);
+  }
+  return end === null ? [] : grossMonths(plan, end, options);
 }

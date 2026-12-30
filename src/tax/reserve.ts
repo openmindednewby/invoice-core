@@ -1,5 +1,7 @@
 import { CENTS_PER_UNIT } from '../bank/cents';
-import { salaryCost } from './salaryCost';
+import { PayRole } from '../payroll/PayRole';
+import { salariesCost } from './salariesCost';
+import type { PersonSalary } from './salariesCost';
 import { highestCost } from './sourcedValue';
 import { InvoiceError } from '../types';
 import { taxRulesFor } from './taxRules';
@@ -14,6 +16,8 @@ export interface ReserveInput {
   readonly vatReclaimableCents?: number;
   readonly plannedDividendsCents?: number;
   readonly plannedSalaryCents?: number;
+  /** The salaries of the year, one per person; when it holds anyone, `plannedSalaryCents` is not used. */
+  readonly salaries?: readonly PersonSalary[];
 }
 
 export interface TaxReserve {
@@ -33,10 +37,16 @@ export interface TaxReserve {
 const AMOUNT_FIELDS = ['incomeCents', 'expensesCents', 'vatChargedCents', 'vatReclaimableCents', 'plannedDividendsCents', 'plannedSalaryCents'] as const;
 
 function assertNotNegative(input: ReserveInput): void {
-  const errors = AMOUNT_FIELDS.filter((field) => (input[field] ?? 0) < 0).map((path) => ({ path, message: 'must not be negative' }));
+  const wrong: string[] = AMOUNT_FIELDS.filter((field) => (input[field] ?? 0) < 0);
+  const wrongSalaries = (input.salaries ?? []).some(({ grossCents }) => grossCents < 0) ? ['salaries'] : [];
+  const errors = [...wrong, ...wrongSalaries].map((path) => ({ path, message: 'must not be negative' }));
   if (errors.length > 0) {
     throw new InvoiceError(errors);
   }
+}
+
+function salariesOf({ salaries = [], plannedSalaryCents = 0 }: ReserveInput): readonly PersonSalary[] {
+  return salaries.length > 0 ? salaries : [{ grossCents: plannedSalaryCents, role: PayRole.Director, holidayFundEnabled: true }];
 }
 
 interface DividendCost {
@@ -70,16 +80,16 @@ export function taxReserve(input: ReserveInput): TaxReserve | null {
     return null;
   }
   const { incomeCents = 0, expensesCents = 0, vatChargedCents = 0, vatReclaimableCents = 0 } = input;
-  const { plannedDividendsCents = 0, plannedSalaryCents = 0 } = input;
-  const salary = salaryCost(rules, plannedSalaryCents);
-  const dividend = dividendCost(rules, plannedDividendsCents, plannedSalaryCents);
-  const taxableProfitCents = Math.max(0, incomeCents - expensesCents - plannedSalaryCents - salary.employerCents);
+  const { plannedDividendsCents = 0 } = input;
+  const salary = salariesCost(rules, salariesOf(input));
+  const dividend = dividendCost(rules, plannedDividendsCents, salary.dividendReceiverSalaryCents);
+  const taxableProfitCents = Math.max(0, incomeCents - expensesCents - salary.grossCents - salary.employerCents);
   const corporateTaxCents = Math.round(taxableProfitCents * highestCost(rules.corporateIncomeTax.rate));
   const vatOwedCents = Math.max(0, vatChargedCents - vatReclaimableCents);
   const salaryCostCents = salary.employerCents + salary.withheldCents;
   const reserveCents = corporateTaxCents + vatOwedCents + dividend.cents + salaryCostCents;
   const cashCents = incomeCents - expensesCents + vatChargedCents - vatReclaimableCents;
-  const paidOutCents = plannedSalaryCents - salary.withheldCents + plannedDividendsCents - dividend.cents;
+  const paidOutCents = salary.grossCents - salary.withheldCents + plannedDividendsCents - dividend.cents;
   return {
     taxYear: rules.taxYear,
     taxableProfitCents,

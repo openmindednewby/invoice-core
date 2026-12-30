@@ -9,10 +9,12 @@ export interface GrossPay {
   readonly grossCents: number;
 }
 
-/** A total employer cost to spend over a number of months; the gross pay is calculated from it. */
+/** A total employer cost to spend; the number of months sets the gross pay, the money sets the last month. */
 export interface BudgetPay {
   readonly budgetCents: number;
   readonly months: number;
+  /** The gross pay a month calculated when the plan was saved; set by `savePayPlan`. */
+  readonly keptGrossCents?: number;
 }
 
 export interface PayPlan {
@@ -29,6 +31,7 @@ export interface PayPlan {
 export type PayPlanFields = Readonly<Record<keyof PayPlan, unknown>>;
 
 const SAFE_ID = /^[\w-]+$/;
+const MAX_BUDGET_MONTHS = 600;
 const ROLES: readonly unknown[] = [PayRole.Employee, PayRole.Director];
 const REAL_MONTH = 'must be a month as YYYY-MM';
 const WHOLE_CENTS = 'must be a whole number of cents above 0';
@@ -45,14 +48,19 @@ function errorIf(wrong: boolean, path: string, message: string): FieldError[] {
   return wrong ? [{ path, message }] : [];
 }
 
-function budgetErrors(budgetCents: unknown, months: unknown): FieldError[] {
-  if (!isCount(budgetCents) || !isCount(months)) {
+function budgetErrors({ budgetCents, months, keptGrossCents }: Partial<Record<keyof BudgetPay, unknown>>): FieldError[] {
+  const hasKeptGross = keptGrossCents !== undefined;
+  if (!isCount(budgetCents) || !isCount(months) || (hasKeptGross && !isCount(keptGrossCents))) {
     return [
       ...errorIf(!isCount(budgetCents), 'pay.budgetCents', WHOLE_CENTS),
       ...errorIf(!isCount(months), 'pay.months', 'must be a whole number above 0'),
+      ...errorIf(hasKeptGross && !isCount(keptGrossCents), 'pay.keptGrossCents', WHOLE_CENTS),
     ];
   }
-  return errorIf(budgetCents < months * CENTS_PER_UNIT, 'pay.budgetCents', 'is too small for one month: it leaves less than 1.00 a month');
+  return [
+    ...errorIf(budgetCents < months * CENTS_PER_UNIT, 'pay.budgetCents', 'is too small for one month: it leaves less than 1.00 a month'),
+    ...errorIf(hasKeptGross && budgetCents > Number(keptGrossCents) * MAX_BUDGET_MONTHS, 'pay.budgetCents', 'pays the same gross for more than 50 years'),
+  ];
 }
 
 function payErrors(pay: unknown): FieldError[] {
@@ -61,7 +69,7 @@ function payErrors(pay: unknown): FieldError[] {
   if (hasGross === 'budgetCents' in fields) {
     return [{ path: 'pay', message: 'must have a gross a month or a budget, one of the two' }];
   }
-  return hasGross ? errorIf(!isCount(fields.grossCents), 'pay.grossCents', WHOLE_CENTS) : budgetErrors(fields.budgetCents, fields.months);
+  return hasGross ? errorIf(!isCount(fields.grossCents), 'pay.grossCents', WHOLE_CENTS) : budgetErrors(fields);
 }
 
 function monthErrors({ firstMonth, lastMonth }: PayPlanFields): FieldError[] {
@@ -82,9 +90,9 @@ function doubleMonthErrors(plan: PayPlan): FieldError[] {
   return errorIf(outside.length > 0, 'doubleMonths', `outside the months of the plan: ${outside.join(', ')}`);
 }
 
-/** The last month a plan covers: its last month or the end of its budget months, the earlier one; null when it stays open. */
+/** The last month known without calculating: the last month or, before a gross is kept, the end of the budget months; null when open. */
 export function lastPlannedMonth(plan: Pick<PayPlan, 'firstMonth' | 'lastMonth' | 'pay'>): string | null {
-  const budgetEnd = 'budgetCents' in plan.pay ? addMonthsToPeriod(plan.firstMonth, plan.pay.months - 1) : null;
+  const budgetEnd = 'budgetCents' in plan.pay && plan.pay.keptGrossCents === undefined ? addMonthsToPeriod(plan.firstMonth, plan.pay.months - 1) : null;
   if (budgetEnd === null || plan.lastMonth === null) {
     return budgetEnd ?? plan.lastMonth;
   }

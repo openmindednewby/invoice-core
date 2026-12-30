@@ -4,6 +4,7 @@ import { highestCost } from './sourcedValue';
 import type { PayrollFund, TaxBand, TaxRules } from './taxRuleTypes';
 
 const MONTHS_PER_YEAR = 12;
+const HOLIDAY_FUND = 'holidayFund';
 
 export interface SalaryCost {
   readonly employerCents: number;
@@ -42,12 +43,12 @@ function fundSourceIds(funds: readonly PayrollFund[]): string[] {
   return funds.flatMap((fund) => [...fund.rate.sourceIds, ...fund.cap.sourceIds]);
 }
 
-/** Employer contributions and the amounts withheld from a yearly gross salary. */
-export function salaryCost(rules: TaxRules, salaryCents: number): SalaryCost {
+/** Employer contributions, the holiday fund included unless turned off, and the amounts withheld from a yearly gross salary. */
+export function salaryCost(rules: TaxRules, salaryCents: number, holidayFundEnabled = true): SalaryCost {
   if (salaryCents <= 0) {
     return { employerCents: 0, withheldCents: 0, sourceIds: [] };
   }
-  const employer = Object.values(rules.payroll.employer);
+  const employer = Object.entries(rules.payroll.employer).filter(([key]) => holidayFundEnabled || key !== HOLIDAY_FUND).map(([, fund]) => fund);
   const employee = Object.values(rules.payroll.employee);
   return {
     employerCents: fundsCents(rules, employer, salaryCents),

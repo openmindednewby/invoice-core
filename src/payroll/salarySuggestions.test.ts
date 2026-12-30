@@ -71,7 +71,7 @@ describe('salarySuggestions', () => {
   });
 
   it.each([
-    ['one cent more than the net', bankLine('a', -NET_CENTS - 1)],
+    ['one cent less than the net', bankLine('a', -NET_CENTS + 1)],
     ['the net as an expense', bankLine('a', -NET_CENTS, LineKind.Expense)],
     ['the net as a tax payment', bankLine('a', -NET_CENTS, LineKind.TaxPayment)],
     ['the net coming in', bankLine('a', NET_CENTS)],

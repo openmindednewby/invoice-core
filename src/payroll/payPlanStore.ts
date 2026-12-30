@@ -1,12 +1,14 @@
 import { readJsonFile, toJson } from '../folder';
 import type { InvoiceStorage } from '../storage';
 import { InvoiceError } from '../types';
+import type { FieldError } from '../types';
+import type { TaxRules } from '../tax/taxRuleTypes';
+import { paidMonthErrors, withKeptGross } from './keptGross';
 import { payPlanErrors } from './payPlan';
 import type { PayPlan } from './payPlan';
+import { damagedFile, PAYROLL_DIR, PAYROLL_LOCK, requireSalaryPayments } from './salaryPaymentFile';
 
-export const PAYROLL_DIR = 'payroll';
 const JSON_SUFFIX = '.json';
-const LOCK = 'payroll';
 
 export interface PayPlanList {
   plans: PayPlan[];
@@ -22,6 +24,20 @@ async function readUndamaged(storage: InvoiceStorage, id: string): Promise<PayPl
       return null;
     }
     throw error;
+  }
+}
+
+async function readSaved(storage: InvoiceStorage, id: string): Promise<PayPlan | null> {
+  const plan = await readUndamaged(storage, id);
+  if (plan === null && (await storage.readText(payPlanPath(id))) !== null) {
+    throw damagedFile(payPlanPath(id));
+  }
+  return plan;
+}
+
+function assertNone(errors: FieldError[]): void {
+  if (errors.length > 0) {
+    throw new InvoiceError(errors);
   }
 }
 
@@ -42,17 +58,29 @@ export async function readPayPlans(storage: InvoiceStorage): Promise<PayPlanList
   };
 }
 
-/** Creates or replaces a person's pay plan; refuses a wrong plan and never overwrites a damaged file. */
-export async function savePayPlan(storage: InvoiceStorage, plan: PayPlan): Promise<void> {
-  const errors = payPlanErrors(plan);
-  if (errors.length > 0) {
-    throw new InvoiceError(errors);
-  }
-  const path = payPlanPath(plan.id);
-  await storage.withLock(LOCK, async () => {
-    if ((await storage.readText(path)) !== null && (await readUndamaged(storage, plan.id)) === null) {
-      throw new InvoiceError([{ path: PAYROLL_DIR, message: `damaged file, not overwritten: ${path}` }]);
+/** Creates or replaces a person's pay plan and returns it as saved; refuses a wrong plan and never overwrites a damaged file. */
+export async function savePayPlan(storage: InvoiceStorage, plan: PayPlan, ruleSets?: readonly TaxRules[]): Promise<PayPlan> {
+  return storage.withLock(PAYROLL_LOCK, async () => {
+    const { months } = await requireSalaryPayments(storage);
+    const paidMonths = months.filter(({ personId }) => personId === plan.id);
+    const isPaid = paidMonths.length > 0;
+    assertNone(payPlanErrors(isPaid ? plan : { ...plan, pay: { ...plan.pay, keptGrossCents: undefined } }));
+    const changed = withKeptGross(plan, await readSaved(storage, plan.id), isPaid, ruleSets);
+    assertNone([...payPlanErrors(changed), ...paidMonthErrors(changed, paidMonths)]);
+    await storage.replace(payPlanPath(plan.id), toJson(changed));
+    return changed;
+  });
+}
+
+/** Deletes a person's pay plan; refuses when a bank line is linked to one of their months. */
+export async function deletePayPlan(storage: InvoiceStorage, id: string): Promise<void> {
+  await storage.withLock(PAYROLL_LOCK, async () => {
+    const { months } = await requireSalaryPayments(storage);
+    if (months.some(({ personId }) => personId === id)) {
+      throw new InvoiceError([{ path: 'id', message: 'has linked payments; set a last month instead' }]);
     }
-    await storage.replace(path, toJson(plan));
+    if ((await readSaved(storage, id)) !== null) {
+      await storage.remove(payPlanPath(id));
+    }
   });
 }
