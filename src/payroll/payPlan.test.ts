@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { payPlanErrors } from './payPlan';
+import { leastBudgetCents, payPlanErrors } from './payPlan';
 import type { PayPlan } from './payPlan';
 import { PayRole } from './PayRole';
 
@@ -52,5 +52,15 @@ describe('payPlanErrors', () => {
     const paths = pathsOf(change);
 
     expect(paths).toEqual([]);
+  });
+});
+
+describe('leastBudgetCents', () => {
+  it('with 12 months, gives the smallest budget that payPlanErrors accepts', () => {
+    const least = leastBudgetCents(12);
+
+    expect(least).toBe(1200);
+    expect(pathsOf({ pay: { budgetCents: least, months: 12 } })).not.toContain('pay.budgetCents');
+    expect(pathsOf({ pay: { budgetCents: least - 1, months: 12 } })).toEqual(['pay.budgetCents']);
   });
 });
