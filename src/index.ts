@@ -204,6 +204,8 @@ export { salarySuggestions } from './payroll/salarySuggestions';
 export type { PersonSalaryMonths, SalarySuggestion, SalarySuggestionsInput } from './payroll/salarySuggestions';
 export { deletePayPlan, payPlanPath, readPayPlans, savePayPlan } from './payroll/payPlanStore';
 export type { PayPlanList } from './payroll/payPlanStore';
+export { STALE_PAY_PLAN_PATH } from './payroll/stalePlan';
+export type { PayPlanRead } from './payroll/stalePlan';
 export { PayRole } from './payroll/PayRole';
 export { EngagementMode } from './engagement/EngagementMode';
 export { EngagementStepKey, ENGAGEMENT_STEP_ORDER } from './engagement/EngagementStepKey';
