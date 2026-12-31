@@ -37,7 +37,7 @@ function isStoredMonth(value: unknown): value is StoredPayMonth {
   const fields = fieldsOf<StoredPayMonth>(value);
   const isAmount = (cents: unknown): boolean => Number.isSafeInteger(cents) && Number(cents) >= 0;
   return isPersonMonth(fields.personId, fields.period) && MONTH_CENTS.every((name) => isAmount(fields[name]))
-    && typeof fields.double === 'boolean' && Number.isSafeInteger(fields.rulesYear);
+    && typeof fields.double === 'boolean' && ['boolean', 'undefined'].includes(typeof fields.otherGross) && Number.isSafeInteger(fields.rulesYear);
 }
 
 function hasRepeatedLine(entries: readonly SalaryPaymentEntry[]): boolean {

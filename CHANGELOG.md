@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.48.0
+
+- A plan paid by gross may name another gross for single months: `pay.otherGross`, a list of `{ period, grossCents }`. It replaces the gross of that month and its `PayMonth` has `otherGross: true`. Left out, nothing changes (INV-PAYSLIP-1 "Payroll documents").
+- `payPlanErrors` refuses an entry on `pay.otherGross.<index>.period` or `.grossCents`: no real month, no amount above 0, outside the plan, also a double month, or there more than once. A budget cannot have it.
+- A paid month keeps its stored amounts, also when its other gross changes. `otherGrossOf` gives the entries of any plan.
+
 ## 0.47.0
 
 - `PersonSalary` accepts `holidayFundGrossCents`, the part of the year's gross that has the holiday fund, for a year in which the fund starts or stops. Given, it is used instead of `holidayFundEnabled`; below 0 or above the gross, `taxReserve` refuses it on path `salaries`. The other funds stay on the whole gross. Left out, nothing changes (INV-PAYROLL-1 "Employees, salaries and budgets").

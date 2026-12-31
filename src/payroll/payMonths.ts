@@ -4,7 +4,7 @@ import { addMonthsToPeriod } from '../recurring/recurringPeriod';
 import { latestTaxRules } from '../tax/taxRules';
 import type { TaxRules } from '../tax/taxRuleTypes';
 import { InvoiceError } from '../types';
-import { payPlanErrors } from './payPlan';
+import { otherGrossOf, payPlanErrors } from './payPlan';
 import type { BudgetPay, PayPlan } from './payPlan';
 import { employeeShares, employerShareCents, grossFromCostCents } from './payrollShares';
 
@@ -21,6 +21,8 @@ export interface PayMonth {
   readonly costCents: number;
   readonly budgetLeftCents: number | null;
   readonly double: boolean;
+  /** Set when the plan names another gross for this month. */
+  readonly otherGross?: boolean;
   readonly last: boolean;
   readonly rulesYear: number;
 }
@@ -99,13 +101,20 @@ function withLastMarked(months: readonly Omit<PayMonth, 'last'>[], plan: PayPlan
   return months.map((month) => ({ ...month, last: month === final && (budgetUsed || month.period === plan.lastMonth) }));
 }
 
+function plannedMonth(plan: PayPlan, rules: TaxRules, period: string, fullCents: number): PaidAmounts {
+  const other = otherGrossOf(plan).find((month) => month.period === period);
+  if (other !== undefined) {
+    return { ...payMonth(plan, rules, period, other.grossCents), otherGross: true };
+  }
+  return payMonth(plan, rules, period, plan.doubleMonths.includes(period) ? fullCents * DOUBLE : fullCents);
+}
+
 function grossMonths(plan: PayPlan, end: string, options: PayMonthsOptions): PayMonth[] {
   const fullCents = fullGrossCents(plan, options.ruleSets);
   const stored = storedOf(plan, options.storedMonths);
   const months: Omit<PayMonth, 'last'>[] = [];
   for (let period = plan.firstMonth; period <= end; period = addMonthsToPeriod(period, 1)) {
-    const grossCents = plan.doubleMonths.includes(period) ? fullCents * DOUBLE : fullCents;
-    const month = stored.get(period) ?? payMonth(plan, rulesOf(period, options.ruleSets), period, grossCents);
+    const month = stored.get(period) ?? plannedMonth(plan, rulesOf(period, options.ruleSets), period, fullCents);
     months.push({ ...month, budgetLeftCents: null });
   }
   return withLastMarked(months, plan, false);
@@ -151,7 +160,7 @@ export function fullGrossCents({ pay, firstMonth, holidayFundEnabled }: PayPlan,
   return pay.keptGrossCents ?? grossFromCostCents(rulesOf(firstMonth, ruleSets), holidayFundEnabled, pay.budgetCents, pay.months);
 }
 
-/** A month of a plan that is neither double nor the last; throws InvoiceError when the plan or the month is wrong. */
+/** A month of a plan that is neither double, nor the last, nor paid another gross; throws InvoiceError when the plan or the month is wrong. */
 export function normalPayMonth(plan: PayPlan, period = plan.firstMonth, ruleSets?: readonly TaxRules[]): PayMonth {
   assertPlan(plan);
   if (!isMonth(period)) {
