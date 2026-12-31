@@ -36,10 +36,15 @@ export interface TaxReserve {
 
 const AMOUNT_FIELDS = ['incomeCents', 'expensesCents', 'vatChargedCents', 'vatReclaimableCents', 'plannedDividendsCents', 'plannedSalaryCents'] as const;
 
-function assertNotNegative(input: ReserveInput): void {
+function isPartOutsideGross({ grossCents, holidayFundGrossCents }: PersonSalary): boolean {
+  return holidayFundGrossCents !== undefined && (holidayFundGrossCents < 0 || holidayFundGrossCents > grossCents);
+}
+
+function assertAmounts(input: ReserveInput): void {
   const wrong: string[] = AMOUNT_FIELDS.filter((field) => (input[field] ?? 0) < 0);
   const wrongSalaries = (input.salaries ?? []).some(({ grossCents }) => grossCents < 0) ? ['salaries'] : [];
-  const errors = [...wrong, ...wrongSalaries].map((path) => ({ path, message: 'must not be negative' }));
+  const wrongParts = (input.salaries ?? []).some(isPartOutsideGross) ? [{ path: 'salaries', message: 'the part with the holiday fund must be from 0 to the gross' }] : [];
+  const errors = [...[...wrong, ...wrongSalaries].map((path) => ({ path, message: 'must not be negative' })), ...wrongParts];
   if (errors.length > 0) {
     throw new InvoiceError(errors);
   }
@@ -72,9 +77,9 @@ function dividendCost(rules: TaxRules, dividendsCents: number, salaryCents: numb
   };
 }
 
-/** The tax reserve and the amount safe to spend for a year; null when no rule set ships for that year; throws on a negative amount. */
+/** The tax reserve and the amount safe to spend for a year; null when no rule set ships for that year; throws on a negative amount or a holiday fund part above its gross. */
 export function taxReserve(input: ReserveInput): TaxReserve | null {
-  assertNotNegative(input);
+  assertAmounts(input);
   const rules = taxRulesFor(input.year);
   if (rules === null) {
     return null;

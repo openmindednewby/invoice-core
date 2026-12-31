@@ -13,7 +13,7 @@ export {
   removeEmailTemplate, saveEmailSignature, saveEmailTemplate, saveSenderAddress,
 } from './emailTemplates';
 export type { EmailTemplate } from './emailTemplates';
-export { exportQuarterCsv } from './exportCsv';
+export { exportQuarterCsv, textCell } from './exportCsv';
 export { signatureHtml } from './signature/signatureHtml';
 export type { LogoSize, SignatureParts } from './signature/signatureHtml';
 export { SignatureLook } from './signature/SignatureLook';

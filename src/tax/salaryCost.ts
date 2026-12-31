@@ -43,18 +43,20 @@ function fundSourceIds(funds: readonly PayrollFund[]): string[] {
   return funds.flatMap((fund) => [...fund.rate.sourceIds, ...fund.cap.sourceIds]);
 }
 
-/** Employer contributions, the holiday fund included unless turned off, and the amounts withheld from a yearly gross salary. */
-export function salaryCost(rules: TaxRules, salaryCents: number, holidayFundEnabled = true): SalaryCost {
+/** Employer contributions, the holiday fund on the whole salary unless turned off or given for a part of it, and the amounts withheld from a yearly gross salary. */
+export function salaryCost(rules: TaxRules, salaryCents: number, holidayFundEnabled = true, holidayFundGrossCents = holidayFundEnabled ? salaryCents : 0): SalaryCost {
   if (salaryCents <= 0) {
     return { employerCents: 0, withheldCents: 0, sourceIds: [] };
   }
-  const employer = Object.entries(rules.payroll.employer).filter(([key]) => holidayFundEnabled || key !== HOLIDAY_FUND).map(([, fund]) => fund);
+  const employerFunds = Object.entries(rules.payroll.employer);
+  const employer = employerFunds.filter(([key]) => key !== HOLIDAY_FUND).map(([, fund]) => fund);
+  const holiday = employerFunds.filter(([key]) => key === HOLIDAY_FUND && holidayFundGrossCents > 0).map(([, fund]) => fund);
   const employee = Object.values(rules.payroll.employee);
   return {
-    employerCents: fundsCents(rules, employer, salaryCents),
+    employerCents: fundsCents(rules, employer, salaryCents) + fundsCents(rules, holiday, holidayFundGrossCents),
     withheldCents: fundsCents(rules, employee, salaryCents) + incomeTaxCents(rules, salaryCents),
     sourceIds: [
-      ...fundSourceIds(employer),
+      ...fundSourceIds([...employer, ...holiday]),
       ...fundSourceIds(employee),
       ...rules.payroll.maxInsurableEarningsPerMonthEur.sourceIds,
       ...rules.payroll.gesyAnnualCapEur.sourceIds,
